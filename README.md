@@ -6,7 +6,7 @@ Free, privacy-first PDF and image utilities that process selected files in the b
 
 ## Available tools
 
-PDF: merge, split by page groups, rotate, delete pages, add page numbers, watermark, and convert images to PDF.
+PDF: merge, split by page groups, rotate, delete pages, add page numbers, watermark, convert images to PDF, and export selected PDF pages as JPG or PNG.
 
 Images: resize, compress as JPG/WebP, convert JPG/PNG/WebP, and crop by pixel coordinates.
 

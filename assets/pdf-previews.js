@@ -1,8 +1,5 @@
-import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist/build/pdf.mjs';
-import workerURL from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { loadLocalPdf } from './pdf-document.js';
 import { previewSelectedPages, togglePreviewPage } from './preview-selection.mjs';
-
-GlobalWorkerOptions.workerSrc = workerURL;
 
 // Previews are optional: oversized or unsupported files can still be sent
 // through the original tool processor without changing its behavior.
@@ -40,10 +37,7 @@ export function createPdfPreviews(toolId, root) {
   }
   async function getPdf(file) {
     if (!documentCache.has(file)) {
-      const promise = file.arrayBuffer().then(bytes => getDocument({
-        data: new Uint8Array(bytes),
-        isEvalSupported: false
-      }).promise);
+      const promise = file.arrayBuffer().then(bytes => loadLocalPdf(bytes).promise);
       documentCache.set(file, promise);
       promise.catch(() => {
         if (documentCache.get(file) === promise) documentCache.delete(file);
@@ -74,7 +68,8 @@ export function createPdfPreviews(toolId, root) {
     if (pageCount > 0) {
       summary.textContent = selected.size + ' of ' + pageCount + ' pages selected. ' +
         (toolId === 'split-pdf' ? 'Each clicked page becomes a separate PDF. You can also type grouped ranges below.' :
-          toolId === 'delete-pdf-pages' ? 'Selected pages will be removed.' : 'Selected pages will be rotated.');
+          toolId === 'delete-pdf-pages' ? 'Selected pages will be removed.' :
+          toolId === 'pdf-to-images' ? 'Selected pages will be converted to images.' : 'Selected pages will be rotated.');
     }
   }
   function queueTile(job) {
@@ -215,7 +210,9 @@ export function createPdfPreviews(toolId, root) {
     for (const file of files) {
       if (isStale(token)) return;
       if (file.size > MAX_FILE) {
-        warnings.push(file.name + ': preview skipped (over 50 MB). Processing is still available.');
+        warnings.push(file.name + (toolId === 'pdf-to-images'
+          ? ': choose a PDF up to 50 MB to convert.'
+          : ': preview skipped (over 50 MB). Processing is still available.'));
         continue;
       }
       try {

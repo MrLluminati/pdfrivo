@@ -13,7 +13,7 @@
 ## Phase 2 — Better PDF workflows
 
 - [ ] Thumbnail previews, visual page rearrangement and multi-step workflows
-- [ ] PDF to JPG/PNG with page and output-quality selections
+- [x] PDF to JPG/PNG with page, resolution, and JPG quality selections
 - [ ] True PDF size reduction with measured before/after size
 - [ ] Improved form handling and more binary-file test fixtures
 - [ ] Useful, original instructions and examples on each tool page
@@ -65,4 +65,4 @@ Split by groups creates one PDF per comma-delimited range. Multiple groups are r
 - [x] Page selection parsing and selected-rotation tests
 - [ ] Test with scanned documents, landscape pages and large PDFs
 - [ ] Browser/mobile QA and keyboard accessibility verification
-- [ ] Image tool previews, interactive crop, PDF-to-image and compression
+- [ ] Image tool previews, interactive crop, and PDF compression
