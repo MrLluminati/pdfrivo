@@ -14,8 +14,16 @@ export default defineConfig({
       input: {
         home: resolve('index.html'),
         privacy: resolve('privacy/index.html'),
+        'legal-tools': resolve('legal-tools/index.html'),
+        'msme-access': resolve('legal-tools/msme/index.html'),
+        'msme-workspace': resolve('legal-tools/msme/workspace/index.html'),
         ...Object.fromEntries(slugs.map(slug => [slug, resolve('tools', slug, 'index.html')]))
-      }
+      },
+      output: {
+        entryFileNames: ({ name }) => name === 'msme-workspace'
+          ? 'legal-tools/msme/workspace/workspace-[hash].js'
+          : 'assets/[name]-[hash].js',
+      },
     }
   }
 });
