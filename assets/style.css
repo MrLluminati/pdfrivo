@@ -132,3 +132,28 @@ button.pdf-page-thumbnail:focus-visible,.pdf-preview-all:focus-visible{outline:3
 .pdf-preview-note{margin-bottom:12px}
 @media(max-width:620px){.pdf-inline-preview{padding:12px}.pdf-preview-strip{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pdf-page-frame{height:150px;min-height:150px}}
 @media(prefers-reduced-motion:reduce){.pdf-page-frame canvas{transition:none}}
+.compression-sizes {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:8px;
+  margin:16px 0 0;
+}
+.compression-sizes > div {
+  background:#f5f8ff;
+  border:1px solid #dfe8fa;
+  border-radius:10px;
+  min-width:0;
+  padding:12px;
+}
+.compression-sizes dt {
+  color:#50627b;
+  font-size:.85rem;
+}
+.compression-sizes dd {
+  margin:4px 0 0;
+  font-weight:700;
+  overflow-wrap:anywhere;
+}
+@media (max-width:550px) {
+  .compression-sizes {grid-template-columns:1fr;}
+}

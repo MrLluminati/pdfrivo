@@ -80,6 +80,9 @@ function renderField(field) {
 }
 function toolPage(tool) {
   const isPdfImageExport = tool.id === 'pdf-to-images';
+  const isPdfCompression = tool.id === 'compress-pdf';
+  const cancellable = isPdfImageExport || isPdfCompression;
+  const actionLabel = isPdfCompression ? 'Compress PDF' : isPdfImageExport ? 'Convert to images' : 'Process '+tool.name+' →';
   const hasPdfPreview = isPdfImageExport || ['merge-pdf','split-pdf','rotate-pdf','delete-pdf-pages'].includes(tool.id);
   frame('<div class="container tool-page"><div class="breadcrumb"><a href="/">Home</a> / <a href="/#'+(tool.category==='PDF tools'?'pdf-tools':'image-tools')+'">'+escapeHTML(tool.category)+'</a> / '+escapeHTML(tool.name)+'</div>'+
     '<div class="tool-heading"><span class="tool-symbol large '+(tool.category==='Image tools'?'purple':'')+'">'+icon(tool.icon)+'</span><div><h1>'+escapeHTML(tool.name)+'</h1><p>'+escapeHTML(tool.description)+'</p></div></div>'+
@@ -103,29 +106,46 @@ function toolPage(tool) {
         isPdfImageExport?'Click a thumbnail to start a selection, or enter page numbers below.':
         'Click thumbnails to choose pages to rotate. Use All pages to rotate the entire PDF.')+'</p></section>' : '')+
     (tool.fields.length?'<h3 class="form-title">Options</h3><div class="fields">'+tool.fields.map(renderField).join('')+'</div>':'')+
-    '<div class="process-row"><button type="button" class="button primary" id="process">'+(isPdfImageExport?'Convert to images':'Process '+escapeHTML(tool.name)+' →')+'</button>'+
-    (isPdfImageExport?'<button type="button" class="button secondary hidden" id="cancel-export">Cancel conversion</button>':'')+
+    '<div class="process-row"><button type="button" class="button primary" id="process">'+escapeHTML(actionLabel)+'</button>'+
+    (cancellable?'<button type="button" class="button secondary hidden" id="cancel-export">'+(isPdfCompression?'Cancel compression':'Cancel conversion')+'</button>':'')+
     '<span>Nothing is uploaded to PDFRivo.</span></div>'+
+    (isPdfCompression?'<dl class="compression-sizes hidden" id="compression-sizes" aria-label="File size comparison" aria-live="polite">'+
+      '<div><dt>Original size</dt><dd id="original-size">—</dd></div>'+
+      '<div><dt>Compressed size</dt><dd id="compressed-size">—</dd></div>'+
+      '<div><dt>Space saved</dt><dd id="compression-savings">—</dd></div></dl>':'')+
     '<div class="result hidden" id="result" role="status" aria-live="polite"></div></section>'+
     '<aside class="right-panel"><div class="side-card"><h3>How it works</h3><ol><li>Choose '+(tool.multi?'your files':'a file')+' from your device.</li><li>Adjust the available options.</li><li>Process locally and download the result.</li></ol></div>'+
     '<div class="side-card privacy-side"><h3>🔒 Your privacy matters</h3><p>For this tool, processing takes place in the browser. Your document contents are not sent to a processing server.</p></div></aside></div>'+
     '<article class="tool-info"><h2>About '+escapeHTML(tool.name)+'</h2><p>'+escapeHTML(tool.description)+' PDFRivo operates this tool entirely in your browser, so it can be used without creating an account.</p>'+
     '<h3>What should I know?</h3><p>'+(isPdfImageExport?
       'One page downloads as an image. Multiple pages download as a ZIP in PDF page order. The converter accepts PDFs up to 50 MB and up to 100 selected pages per export. Choose a lower resolution for oversized pages.':
+      isPdfCompression?'The tool accepts PDFs up to 50 MB. Scans and image-heavy PDFs usually offer more savings. Signed PDFs and files that cannot be made smaller download as the original.':
       'Results depend on the original file and your device’s capabilities. For important documents, review the downloaded output before sharing or submitting it. Password-protected, malformed and very large files may not work.')+'</p>'+
     '<h3>Is it free?</h3><p>Yes. This tool is available without registration, a watermark or a daily quota. Browser and device memory limitations may still apply.</p></article></div>');
   const input=document.querySelector('#files'),zone=document.querySelector('.dropzone'),list=document.querySelector('#file-list'),
         picked=document.querySelector('#picked'),result=document.querySelector('#result'),button=document.querySelector('#process');
   const cancelExport = document.querySelector('#cancel-export');
-  let selected=[], currentURL=null, sequence=0, imageDimensions=null, pdfPreviews=null, imageExport=null;
+  const compressionSizes = document.querySelector('#compression-sizes');
+  let selected=[], currentURL=null, sequence=0, imageDimensions=null, pdfPreviews=null, pdfJob=null;
   const alert=(message,error=false)=>{
     result.className='result '+(error?'error':'info');
     result.textContent=message;
   };
+  function showCompressionSizes(original, output) {
+    if(!compressionSizes)return;
+    const sizeText = bytes => filesize(bytes)+' ('+bytes.toLocaleString()+' bytes)';
+    compressionSizes.classList.toggle('hidden',original===undefined);
+    compressionSizes.querySelector('#original-size').textContent=original===undefined?'—':sizeText(original);
+    compressionSizes.querySelector('#compressed-size').textContent=output===undefined?'—':sizeText(output);
+    const saved = original-output;
+    compressionSizes.querySelector('#compression-savings').textContent=output===undefined?'—':
+      saved===0?'0 bytes (0%)': sizeText(saved)+' ('+(100*saved/original).toFixed(2)+'%)';
+  }
   function clearResult(){
-    imageExport?.abort();
+    pdfJob?.abort();
     if(currentURL){URL.revokeObjectURL(currentURL);currentURL=null;}
     result.className='result hidden';result.textContent='';
+    showCompressionSizes(selected[0]?.size);
   }
   function refresh(){
     picked.classList.toggle('hidden',selected.length===0);
@@ -194,27 +214,28 @@ function toolPage(tool) {
     width.addEventListener('input',()=>{if(keep.checked&&imageDimensions)height.value=Math.max(1,Math.round(Number(width.value)*imageDimensions.height/imageDimensions.width));});
     height.addEventListener('input',()=>{if(keep.checked&&imageDimensions)width.value=Math.max(1,Math.round(Number(height.value)*imageDimensions.width/imageDimensions.height));});
   }
+  if(cancellable){
+    document.querySelector('.fields').addEventListener('input',clearResult);
+    cancelExport.addEventListener('click',()=>{
+      if(!pdfJob || pdfJob.signal.aborted) return;
+      pdfJob.abort();
+      alert(isPdfCompression?'Compression cancelled.':'Conversion cancelled.');
+    });
+  }
   if(isPdfImageExport){
-    const fields = document.querySelector('.fields');
     const format = document.querySelector('#field-format');
     const quality = document.querySelector('#field-quality');
     const updateFormat = () => { quality.disabled = format.value === 'png'; };
-    fields.addEventListener('input',clearResult);
     format.addEventListener('change',updateFormat);
-    cancelExport.addEventListener('click',()=>{
-      if(!imageExport || imageExport.signal.aborted) return;
-      imageExport.abort();
-      alert('Conversion cancelled.');
-    });
     updateFormat();
   }
   button.addEventListener('click',async()=>{
     if(!selected.length){alert('Please choose '+(tool.multi?'files':'a file')+' first.',true);return;}
     clearResult();button.disabled=true;button.textContent='Processing locally…';
     const source = selected[0];
-    const exportRun = isPdfImageExport ? new AbortController() : null;
+    const exportRun = cancellable ? new AbortController() : null;
     if(exportRun){
-      imageExport = exportRun;
+      pdfJob = exportRun;
       cancelExport.classList.remove('hidden');
     }
     try{
@@ -223,23 +244,39 @@ function toolPage(tool) {
         return [field.id,field.kind==='checkbox'?control.checked:control.value];
       }));
       let output;
-      if(exportRun){
+      if(isPdfImageExport){
         const { processPdfImages } = await import('./pdf-to-images.js');
         output = await processPdfImages(source, values, exportRun.signal, (page, total)=>{
           alert(page ? 'Converting page '+page+' of '+total+' locally…' : 'Packing images into a ZIP…');
         });
-        if(exportRun.signal.aborted) return;
+      } else if(isPdfCompression){
+        alert('Opening PDF locally…');
+        const { compressPdf } = await import('./pdf-compression.js');
+        output = await compressPdf(source, values.compression, exportRun.signal, (stream, total)=>{
+          if(stream === undefined){
+            alert('Preparing the compressed PDF…');
+          } else if(stream === 1 || stream === total || stream % 20 === 0){
+            alert('Optimizing PDF streams '+stream+' of '+total+'…');
+          }
+        });
       } else {
         output = tool.category==='PDF tools'
           ? await processPdf(tool.id,selected,values)
           : await processImage(tool.id,source,values);
       }
+      if(exportRun?.signal.aborted) return;
       currentURL=URL.createObjectURL(output.blob);
       result.className='result success';
       const heading=document.createElement('strong');heading.textContent='Your file is ready';
       const details=document.createElement('p');details.textContent=output.name+' · '+filesize(output.blob.size);
       const link=document.createElement('a');link.className='button primary download';link.href=currentURL;link.download=output.name;link.textContent='Download file ↓';
       result.append(heading,details);
+      if(isPdfCompression){
+        showCompressionSizes(source.size,output.blob.size);
+        heading.textContent=output.compression==='signed'?'Signed PDF preserved':
+          output.compression==='unchanged'?'No reduction at this level':'Your compressed PDF is ready';
+        link.textContent=output.compression==='reduced'?'Download compressed PDF ↓':'Download original PDF ↓';
+      }
       if(tool.category==='Image tools') {
         const before=selected[0].size;
         if(before>0) {
@@ -256,16 +293,16 @@ function toolPage(tool) {
     } catch(error) {
       if(!exportRun?.signal.aborted) alert(error instanceof Error?error.message:'The operation failed. Please try a different file.',true);
     } finally {
-      button.disabled=false;button.textContent=isPdfImageExport?'Convert to images':'Process '+tool.name+' →';
+      button.disabled=false;button.textContent=actionLabel;
       if(exportRun){
         const restoreFocus = document.activeElement === cancelExport;
-        imageExport = null;
+        pdfJob = null;
         cancelExport.classList.add('hidden');
         if(restoreFocus) button.focus();
       }
     }
   });
-  window.addEventListener('pagehide',()=>{imageExport?.abort();if(currentURL)URL.revokeObjectURL(currentURL);},{once:true});
+  window.addEventListener('pagehide',()=>{pdfJob?.abort();if(currentURL)URL.revokeObjectURL(currentURL);},{once:true});
 }
 
 function visualOrganizerPage() {

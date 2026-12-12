@@ -6,7 +6,7 @@ Free, privacy-first PDF and image utilities that process selected files in the b
 
 ## Available tools
 
-PDF: merge, split by page groups, rotate, delete pages, add page numbers, watermark, convert images to PDF, and export selected PDF pages as JPG or PNG.
+PDF: merge, split by page groups, rotate, delete pages, add page numbers, watermark, convert images to PDF, export PDF pages as JPG or PNG, and compress PDFs with a before-and-after size comparison.
 
 Images: resize, compress as JPG/WebP, convert JPG/PNG/WebP, and crop by pixel coordinates.
 
@@ -37,7 +37,7 @@ Implemented PDF processing uses `pdf-lib` and `jszip` bundled into the site; ima
 
 Important PDF forms, annotations, metadata, or existing digital signatures may not survive transformations unchanged. Confirm outputs before submitting them. Browser memory, damaged files, encrypted PDFs, and unsupported inputs can cause errors.
 
-**Not yet available:** effective PDF compression, OCR, secure redaction, faithful Word/Office conversion, cryptographic signing, and server-side processing. Advertising, payments and tracking are not enabled.
+**Not yet available:** OCR, secure redaction, faithful Word/Office conversion, cryptographic signing, and server-side processing. Advertising, payments and tracking are not enabled.
 
 ## Roadmap
 
