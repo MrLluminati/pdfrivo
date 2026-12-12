@@ -1,4 +1,5 @@
-import { TOOLS, TOOL_MAP } from './catalog.js';
+import { LEGAL_TOOLS, TOOLS, TOOL_MAP } from './catalog.js';
+import { pricePerInvoicePaise } from './legal-pricing.js';
 import { processPdf } from './pdf.js';
 import { processImage, getImageSize } from './images.js';
 import './style.css';
@@ -6,7 +7,7 @@ import './style.css';
 const app=document.querySelector('#app');
 const page=document.body.dataset.page||'home';
 const path=id=>'/tools/'+id+'/';
-const icon=(name)=>({layers:'▣',scissors:'✂',rotate:'↻',trash:'⌫',hash:'#',stamp:'◈','file-plus':'▤',maximize:'⤢',minimize:'◩',refresh:'⇄',crop:'⌗',organize:'▦'}[name]||'◇');
+const icon=(name)=>({layers:'▣',scissors:'✂',rotate:'↻',trash:'⌫',hash:'#',stamp:'◈','file-plus':'▤',maximize:'⤢',minimize:'◩',refresh:'⇄',crop:'⌗',organize:'▦',legal:'§'}[name]||'◇');
 const escapeHTML=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const filesize=bytes=>bytes<1024*1024?(bytes/1024).toFixed(1)+' KB':(bytes/1048576).toFixed(2)+' MB';
 
@@ -21,11 +22,12 @@ function frame(content) {
     '<div class="footer-links"><a href="/privacy/">Privacy</a><a href="https://github.com/MrLluminati/pdfrivo" target="_blank" rel="noopener noreferrer">GitHub</a></div></div></footer>';
 }
 function card(tool) {
-  return '<a class="tool-card" href="'+path(tool.id)+'"><span class="tool-symbol '+(tool.category==='Image tools'?'purple':'')+'">'+icon(tool.icon)+'</span>'+
-  '<span class="tool-meta">'+escapeHTML(tool.category)+(tool.featured?' · Featured':tool.popular?' · Popular':'')+'</span><strong>'+escapeHTML(tool.name)+'</strong>'+
+  return '<a class="tool-card" href="'+(tool.url||path(tool.id))+'"><span class="tool-symbol '+(tool.category==='Image tools'?'purple':'')+'">'+icon(tool.icon)+'</span>'+
+  '<span class="tool-meta">'+escapeHTML(tool.category)+(tool.premium?' · Premium':tool.featured?' · Featured':tool.popular?' · Popular':'')+'</span><strong>'+escapeHTML(tool.name)+'</strong>'+
   '<p>'+escapeHTML(tool.description)+'</p><span class="card-arrow" aria-hidden="true">↗</span></a>';
 }
 function home() {
+  const catalogue=TOOLS;
   frame('<section class="hero"><div class="container">'+
     '<div class="eyebrow">Free PDF & image tools · No sign-up</div>'+
     '<h1>Make files easier.<br><span>Get more done.</span></h1>'+
@@ -34,19 +36,19 @@ function home() {
     '<div class="search-box"><span aria-hidden="true">⌕</span><input id="tool-search" type="search" placeholder="Search tools (e.g. merge PDF, resize image)…" autocomplete="off"><span class="search-help">Search tools</span></div>'+
     '<div class="hero-actions"><a href="/tools/organize-pdf/" class="button primary">Open PDF Organizer ↗</a><span>Arrange, rotate and remove pages with thumbnails</span></div>'+
     '<div class="hero-trust"><span>✓ Free to use</span><span>✓ No watermarks</span><span>✓ Local file processing</span></div></div></section>'+
-    '<section class="container tools-section" id="tools"><div class="section-header"><div><h2>All the tools you need</h2><p>Choose a tool below and work directly in your browser.</p></div><span class="tool-count" id="tool-count">'+TOOLS.length+' tools</span></div>'+
+    '<section class="container tools-section" id="tools"><div class="section-header"><div><h2>All the tools you need</h2><p>Choose a tool below and work directly in your browser.</p></div><span class="tool-count" id="tool-count">'+catalogue.length+' tools</span></div>'+
     '<div class="filter-group" role="group" aria-label="Filter tools"><button class="filter active" data-filter="all" type="button">All tools</button><button class="filter" data-filter="PDF tools" type="button">PDF tools</button><button class="filter" data-filter="Image tools" type="button">Image tools</button></div>'+
-    '<div class="tool-grid" id="tool-grid">'+TOOLS.map(card).join('')+'</div><p id="no-results" class="empty hidden">No matching tool found. Try a different search.</p></section>'+
+    '<div class="tool-grid" id="tool-grid">'+catalogue.map(card).join('')+'</div><p id="no-results" class="empty hidden">No matching tool found. Try a different search.</p></section>'+
     '<section class="container benefits" id="why-pdfrivo"><div class="section-header"><div><h2>Simple, fast and privacy-first</h2><p>Designed around what matters when you work with files.</p></div></div>'+
     '<div class="benefit-grid"><article><div class="benefit-icon">🔒</div><h3>Private by design</h3><p>Supported operations happen in your browser. The files you select are not uploaded to PDFRivo for processing.</p></article>'+
-    '<article><div class="benefit-icon">⚡</div><h3>No unnecessary steps</h3><p>Open a tool, choose your files, make a change and download the result. No account required.</p></article>'+
-    '<article><div class="benefit-icon">♾</div><h3>No artificial daily quotas</h3><p>Use the available tools freely. Very large files can still be limited by your device and browser memory.</p></article></div></section>'+
+    '<article><div class="benefit-icon">⚡</div><h3>No sign-up for file tools</h3><p>Open a PDF or image tool, choose your files, make a change and download the result.</p></article>'+
+    '<article><div class="benefit-icon">♾</div><h3>Free PDF and image tools</h3><p>Use PDF and image tools without daily quotas. Your device and browser memory can limit large files.</p></article></div></section>'+
     '<section class="container note-banner"><div><h2>We’re building PDFRivo in public.</h2><p>More PDF, image and online utilities are planned. See the roadmap and contribute feedback on GitHub.</p></div><a class="button secondary" href="https://github.com/MrLluminati/pdfrivo" target="_blank" rel="noopener noreferrer">View the project ↗</a></section>');
   let filter='all';
   const search=document.querySelector('#tool-search');
   function update() {
     const query=search.value.trim().toLowerCase();
-    const shown=TOOLS.filter(t=>(filter==='all'||t.category===filter)&&(t.name+' '+t.description+' '+t.category).toLowerCase().includes(query));
+    const shown=catalogue.filter(t=>(filter==='all'||t.category===filter)&&(t.name+' '+t.description+' '+t.category).toLowerCase().includes(query));
     document.querySelector('#tool-grid').innerHTML=shown.map(card).join('');
     document.querySelector('#tool-count').textContent=shown.length+' tool'+(shown.length===1?'':'s');
     document.querySelector('#no-results').classList.toggle('hidden',shown.length!==0);
@@ -251,17 +253,46 @@ function visualOrganizerPage() {
   });
 }
 
+function legalTools() {
+  frame('<section class="container legal-tool-page"><div class="breadcrumb"><a href="/">Home</a> / Legal Tools</div>'+
+    '<div class="tool-heading"><span class="tool-symbol large" aria-hidden="true">§</span><div><h1>Legal Tools</h1>'+
+    '<p>Premium tools for legal calculations and schedules. Matter data stays in your browser.</p></div></div>'+
+    '<div class="tool-grid">'+LEGAL_TOOLS.map(card).join('')+'</div></section>');
+}
+
+function msmeAccess() {
+  frame('<section class="container legal-tool-page"><div class="breadcrumb"><a href="/">Home</a> / <a href="/legal-tools/">Legal Tools</a> / MSME Interest Calculator</div>'+
+    '<div class="tool-heading"><span class="tool-symbol large" aria-hidden="true">§</span><div><h1>MSME Interest Calculator</h1>'+
+    '<p>Calculate delayed-payment interest under the MSMED Act and export invoice-wise Excel and PDF reports.</p></div></div>'+
+    '<div class="legal-access-grid"><section class="workspace legal-access"><h2>Private preview</h2>'+
+    '<p>Sign in with an invitation key to open the calculator. Entering or editing invoices is free.</p>'+
+    '<a class="button primary" id="open-msme" href="/legal-tools/msme/workspace/" hidden>Open calculator</a>'+
+    '<p id="access-status" role="status">Checking preview access…</p>'+
+    '<form id="legal-sign-in" class="legal-sign-in" hidden><div class="field"><label for="access-key">Access key</label>'+
+    '<input id="access-key" type="password" name="accessKey" required maxlength="43" autocomplete="off" autocapitalize="none" spellcheck="false"></div>'+
+    '<button class="button secondary" type="submit">Sign in</button></form></section>'+
+    '<aside class="side-card legal-access"><h2>Pricing and privacy</h2><p>Standard rate <strong>₹'+(pricePerInvoicePaise/100)+' per invoice</strong> for invoices included through the calculation date.</p>'+
+    '<p>Firms with prepaid entries can apply their balance when requesting a result.</p>'+
+    '<p>Your invoices, receipts, bank-rate inputs, calculations and reports stay in this browser.</p></aside></div></section>');
+  import('./legal-access.js').then(({ initSignIn }) => initSignIn()).catch(() => {
+    document.querySelector('#access-status').textContent = 'Premium access is currently unavailable. Please try again.';
+  });
+}
+
 function privacy() {
   frame('<section class="container legal"><div class="eyebrow">Privacy</div><h1>Privacy & file processing</h1>'+
     '<p>PDFRivo is an early-stage browser-based toolkit. This page describes the current application, not any future advertising or server-processing service.</p>'+
     '<h2>Files you select</h2><p>For the tools currently provided, selected files are processed locally by JavaScript in your browser. PDFRivo does not intentionally upload the content of those files to a processing server.</p>'+
     '<h2>Website requests</h2><p>Your browser still requests website files from our hosting provider. Standard hosting records may include IP addresses and other connection information.</p>'+
-    '<h2>Analytics and advertising</h2><p>This initial version does not embed advertising, analytics trackers or payment widgets. This policy must be reviewed and updated before any of those services are enabled.</p>'+
+    (__PRIVATE_LEGAL_PREVIEW__ ? '<h2>Premium Legal Tools</h2><p>PDFRivo uses a sign-in cookie for firm access. The billing service records credit grants, invoice counts, payment amounts, references and dates. Online payment opens a Razorpay page, where the payer enters their payment details. Invoice details, receipts, rates, calculations and reports stay in your browser. The calculator saves drafts on this device so you can return to them.</p>' : '')+
+    '<h2>Analytics and advertising</h2><p>PDFRivo does not embed advertising or analytics trackers.</p>'+
     '<h2>Limitations</h2><p>Browser and device security are outside our control. For sensitive documents, use a trusted device, keep software updated and verify generated files.</p>'+
     '<h2>Project feedback</h2><p>Visit our <a href="https://github.com/MrLluminati/pdfrivo" rel="noopener noreferrer">GitHub repository</a> for development and feedback.</p></section>');
 }
 if(page==='home')home();
 else if(page==='organize-pdf')visualOrganizerPage();
 else if(page==='privacy')privacy();
+else if(__PRIVATE_LEGAL_PREVIEW__ && page==='legal-tools')legalTools();
+else if(__PRIVATE_LEGAL_PREVIEW__ && page==='msme-access')msmeAccess();
 else if(TOOL_MAP[page])toolPage(TOOL_MAP[page]);
 else frame('<section class="container legal"><h1>Tool not found</h1><p><a href="/">Return to all tools.</a></p></section>');

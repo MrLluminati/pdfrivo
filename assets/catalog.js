@@ -13,3 +13,15 @@ export const TOOLS = [
   {id:'crop-image',name:'Crop Image',category:'Image tools',icon:'crop',description:'Crop an image using exact pixel coordinates.',accept:'image/jpeg,image/png,image/webp',fields:[{id:'x',label:'Left (px)',kind:'number',value:'0',min:0},{id:'y',label:'Top (px)',kind:'number',value:'0',min:0},{id:'width',label:'Crop width (px)',kind:'number',value:'600',min:1},{id:'height',label:'Crop height (px)',kind:'number',value:'400',min:1}]}
 ];
 export const TOOL_MAP = Object.fromEntries(TOOLS.map(tool => [tool.id,tool]));
+
+export const LEGAL_TOOLS = [
+  {
+    id: 'msme-interest',
+    url: '/legal-tools/msme/',
+    name: 'MSME Interest Calculator',
+    category: 'Legal tools',
+    icon: 'legal',
+    premium: true,
+    description: 'Calculate delayed-payment interest, reconcile receipts, and prepare invoice-wise legal schedules.',
+  },
+];

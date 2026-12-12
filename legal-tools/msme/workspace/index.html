@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta name="robots" content="noindex">
+<title>MSME Interest Calculator | PDFRivo</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<p class="access-loading" id="workspace-loading" role="status">Checking Premium access…</p>
+<div class="app" hidden>
+  <aside class="sidebar">
+    <a class="side-link site-back" href="/legal-tools/">← PDFRivo Legal Tools</a>
+    <a class="brand" href="#overview" aria-label="MSME Calculator overview"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>MSME <strong>Calculator</strong></span></a>
+    <div class="matter-picker">
+      <label for="matter-select">Matter</label>
+      <select id="matter-select"></select>
+      <button type="button" class="button primary new-matter" data-action="new"><span aria-hidden="true">+</span> New matter</button>
+    </div>
+    <nav class="navigation" aria-label="Matter navigation">
+      <a class="nav-item" href="#overview"><span class="nav-icon tiles" aria-hidden="true"></span>Overview</a>
+      <a class="nav-item" href="#invoices"><span class="nav-icon doc" aria-hidden="true"></span>Invoices</a>
+      <a class="nav-item" href="#receipts"><span class="nav-icon receipt" aria-hidden="true"></span>Receipts</a>
+      <a class="nav-item" href="#rates"><span class="nav-icon activity" aria-hidden="true"></span>Bank rates</a>
+      <a class="nav-item" href="#reports"><span class="nav-icon doc" aria-hidden="true"></span>Reports</a>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="storage-status"><span aria-hidden="true"></span><span id="storage-text">Saved in this browser</span></div>
+      <button type="button" class="side-link" data-action="backup">Download matter backup <span aria-hidden="true">↓</span></button>
+      <button type="button" class="side-link" data-action="restore">Open matter backup <span aria-hidden="true">↑</span></button>
+      <button type="button" class="side-link" data-action="sign-out">Sign out</button>
+    </div>
+  </aside>
+
+  <main class="main" id="main">
+    <header class="header">
+      <div class="header-top">
+        <div class="matter-title">
+          <div class="breadcrumbs"><span>Matter</span><span aria-hidden="true">/</span><strong id="view-label">Overview</strong></div>
+          <h1 id="matter-title"></h1>
+          <p id="respondent"></p>
+          <p id="demo-banner" class="demo-banner" hidden>Demonstration backup</p>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="button quiet" data-action="edit-matter">Matter settings</button>
+          <button type="button" class="button primary" data-action="export" id="header-export">Export CSV <span aria-hidden="true">↓</span></button>
+        </div>
+      </div>
+      <div class="control-strip">
+        <label for="cutoff">Calculation date</label>
+        <input type="date" id="cutoff" min="1900-01-01" max="9999-12-31" required>
+        <button type="button" class="credit-control" data-action="edit-matter" id="credit-label"></button>
+        <p id="headline-status" role="status"></p>
+      </div>
+      <div class="run-bar">
+        <div><strong>Result and reports</strong><p id="entries-status" aria-live="polite"></p></div>
+        <button type="button" class="button primary" data-action="calculate" id="run-calculation">Get result</button>
+      </div>
+    </header>
+    <div id="view"></div>
+  </main>
+</div>
+
+<div id="print-report"></div>
+<dialog id="editor" aria-labelledby="dialog-title">
+  <div class="dialog-header">
+    <h2 id="dialog-title"></h2>
+    <button class="close" type="button" id="dialog-close" aria-label="Close dialog">×</button>
+  </div>
+  <form id="dialog-form">
+    <div id="dialog-fields"></div>
+    <p id="dialog-error" class="error" role="alert" hidden></p>
+    <div class="dialog-actions" id="dialog-actions"></div>
+  </form>
+</dialog>
+<input id="backup-file" type="file" accept=".json,application/json" hidden>
+<div class="toast" id="toast" role="status" hidden></div>
+<script type="module" src="/assets/msme/workspace.js"></script>
+</body>
+</html>
