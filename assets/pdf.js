@@ -19,8 +19,60 @@ function validNumber(value, min, max, label) {
   return n;
 }
 
+// Map coordinates on the visible, rotated page back into the PDF's drawing space.
+function visiblePage(page) {
+  const crop=page.getCropBox(), media=page.getMediaBox();
+  const x=Math.max(crop.x,media.x), y=Math.max(crop.y,media.y);
+  const width=Math.min(crop.x+crop.width,media.x+media.width)-x;
+  const height=Math.min(crop.y+crop.height,media.y+media.height)-y;
+  const box=width>0&&height>0?{x,y,width,height}:media;
+  const angle=((page.getRotation().angle%360)+360)%360;
+  const sideways=angle===90||angle===270;
+  return {
+    angle,
+    width:sideways?box.height:box.width,
+    height:sideways?box.width:box.height,
+    point(left,bottom){
+      if(angle===90)return {x:box.x+box.width-bottom,y:box.y+left};
+      if(angle===180)return {x:box.x+box.width-left,y:box.y+box.height-bottom};
+      if(angle===270)return {x:box.x+bottom,y:box.y+box.height-left};
+      return {x:box.x+left,y:box.y+bottom};
+    }
+  };
+}
+
+// JPEGs can store their display orientation in APP1 instead of rotating the pixels.
+function hasJpegOrientation(bytes) {
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  for(let marker=2;marker+4<=view.byteLength&&view.getUint8(marker)===0xff;){
+    const type=view.getUint8(marker+1);
+    if(type===0xff){marker++;continue;}
+    if(type===0xda||type===0xd9)return false;
+    const size=view.getUint16(marker+2), start=marker+4, end=marker+2+size;
+    if(size<2||end>view.byteLength)return false;
+    marker=end;
+    if(type!==0xe1||start+14>end||view.getUint32(start)!==0x45786966||view.getUint16(start+4)!==0)continue;
+    const tiff=start+6, endian=view.getUint16(tiff);
+    if(endian!==0x4949&&endian!==0x4d4d)continue;
+    const little=endian===0x4949;
+    if(view.getUint16(tiff+2,little)!==42)continue;
+    const directory=tiff+view.getUint32(tiff+4,little);
+    if(directory+2>end)continue;
+    const entries=view.getUint16(directory,little);
+    for(let i=0;i<entries;i++){
+      const entry=directory+2+i*12;
+      if(entry+12>end)break;
+      if(view.getUint16(entry,little)!==0x0112)continue;
+      if(view.getUint16(entry+2,little)!==3||view.getUint32(entry+4,little)!==1)break;
+      const orientation=view.getUint16(entry+8,little);
+      return orientation>=2&&orientation<=8;
+    }
+  }
+  return false;
+}
+
 async function asPng(file) {
-  const bmp = await createImageBitmap(file);
+  const bmp = await createImageBitmap(file,{imageOrientation:'from-image'});
   try {
     const canvas = document.createElement('canvas');
     canvas.width=bmp.width; canvas.height=bmp.height;
@@ -50,7 +102,12 @@ export async function processPdf(id, files, values) {
     const margin=validNumber(values.margin,0,50,'Margin')*72/25.4;
     for(const file of files) {
       let image;
-      if(file.type==='image/jpeg') image=await out.embedJpg(await file.arrayBuffer());
+      if(file.type==='image/jpeg') {
+        const bytes=new Uint8Array(await file.arrayBuffer());
+        image=hasJpegOrientation(bytes)
+          ? await out.embedPng(await (await asPng(file)).arrayBuffer())
+          : await out.embedJpg(bytes);
+      }
       else if(file.type==='image/png') image=await out.embedPng(await file.arrayBuffer());
       else if(file.type==='image/webp') image=await out.embedPng(await (await asPng(file)).arrayBuffer());
       else throw new Error('Unsupported image type: '+file.name);
@@ -110,8 +167,12 @@ export async function processPdf(id, files, values) {
     const size=validNumber(values.fontSize,6,36,'Font size');
     const font=await pdf.embedFont(StandardFonts.Helvetica);
     pdf.getPages().forEach((page,i)=>{
-      const label=String(start+i),width=font.widthOfTextAtSize(label,size);
-      page.drawText(label,{x:(page.getWidth()-width)/2,y:Math.max(12,size),size,font,color:rgb(.2,.27,.35)});
+      const frame=visiblePage(page);
+      const label=String(start+i);
+      const fontSize=Math.min(size,frame.height/2,frame.width*.9/font.widthOfTextAtSize(label,1));
+      const width=font.widthOfTextAtSize(label,fontSize);
+      const position=frame.point((frame.width-width)/2,Math.min(Math.max(12,fontSize),frame.height-fontSize));
+      page.drawText(label,{...position,size:fontSize,font,rotate:degrees(frame.angle),color:rgb(.2,.27,.35)});
     });
     return {blob:pdfBlob(await pdf.save()),name:name+'-numbered.pdf'};
   }
@@ -121,11 +182,17 @@ export async function processPdf(id, files, values) {
     const opacity=validNumber(values.opacity,5,70,'Opacity')/100;
     const font=await pdf.embedFont(StandardFonts.HelveticaBold);
     pdf.getPages().forEach(page=>{
-      const {width,height}=page.getSize();
-      let size=Math.min(64,Math.max(18,width/9));
-      while(size>10&&font.widthOfTextAtSize(label,size)>Math.min(width,height)*.85)size--;
-      const tw=font.widthOfTextAtSize(label,size);
-      page.drawText(label,{x:width/2-tw*.38,y:height/2-tw*.25,size,font,rotate:degrees(35),opacity,color:rgb(.27,.36,.55)});
+      const frame=visiblePage(page);
+      const size=Math.min(64,Math.max(18,frame.width/9),
+        Math.min(frame.width,frame.height)*.85/font.widthOfTextAtSize(label,1));
+      const halfWidth=font.widthOfTextAtSize(label,size)/2;
+      const halfHeight=font.heightAtSize(size,{descender:false})/2;
+      const sin=Math.sin(35*Math.PI/180), cos=Math.cos(35*Math.PI/180);
+      const position=frame.point(
+        frame.width/2-halfWidth*cos+halfHeight*sin,
+        frame.height/2-halfWidth*sin-halfHeight*cos
+      );
+      page.drawText(label,{...position,size,font,rotate:degrees(frame.angle+35),opacity,color:rgb(.27,.36,.55)});
     });
     return {blob:pdfBlob(await pdf.save()),name:name+'-watermarked.pdf'};
   }
