@@ -1,9 +1,9 @@
 // Convert human-readable, 1-based page ranges into unique 0-based indices.
-export function parseRanges(input, pageCount) {
+export function parseRanges(input, pageCount, limit = Infinity) {
   if (!Number.isInteger(pageCount) || pageCount < 1) throw new Error('This PDF contains no pages.');
   const groups = String(input).split(',').map(s => s.trim());
   if (groups.some(s => !s)) throw new Error('Enter pages like 1-3, 5, 8-10.');
-  const selected = [];
+  const selected = new Set();
   for (const group of groups) {
     const match = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(group);
     if (!match) throw new Error('Invalid range "' + group + '". Use 1-3, 5, 8-10.');
@@ -12,10 +12,11 @@ export function parseRanges(input, pageCount) {
       throw new Error('Range "' + group + '" must be between 1 and ' + pageCount + '.');
     }
     for (let page = start; page <= end; page++) {
-      if (!selected.includes(page - 1)) selected.push(page - 1);
+      selected.add(page - 1);
+      if (selected.size > limit) throw new Error('Choose up to ' + limit + ' pages at a time.');
     }
   }
-  return selected;
+  return [...selected];
 }
 
 export function parseGroups(input, pageCount) {
