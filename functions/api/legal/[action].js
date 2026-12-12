@@ -5,6 +5,7 @@ const maxBodySize = 1024;
 const methods = { status: 'GET', 'sign-in': 'POST', 'sign-out': 'POST', calculate: 'POST', 'checkout-start': 'POST', 'checkout-check': 'POST' };
 
 export async function onRequest({ request, env, params }) {
+  if (env.PDFRIVO_PRIVATE_LEGAL_PREVIEW !== '1') return json({ error: 'Not found.' }, 404);
   const { action } = params;
   if (!Object.hasOwn(methods, action)) {
     return json({ error: 'Legal Tools endpoint not found.' }, 404);
@@ -41,9 +42,6 @@ export async function onRequest({ request, env, params }) {
       }
     }
     const db = env.LEGAL_DB;
-    if (action === 'checkout-start' || action === 'checkout-check') {
-      return await checkout(request, env, body, action === 'checkout-start');
-    }
     if (action === 'sign-in') {
       const account = await accountForKey(db, body?.accessKey);
       if (!account) return json({ error: 'This access key is invalid or has expired.' }, 401);
@@ -53,6 +51,9 @@ export async function onRequest({ request, env, params }) {
 
     const account = await signedIn(request, db);
     if (!account) return json({ error: 'Sign in with an active Premium access key.' }, 401);
+    if (action === 'checkout-start' || action === 'checkout-check') {
+      return await checkout(request, env, body, action === 'checkout-start');
+    }
     if (action === 'calculate') {
       if (body?.accountId !== account.id) return json({ error: 'The signed-in account changed. Reopen the calculator.' }, 401);
       return await spendEntries(db, account, body.requestId, body.entries);

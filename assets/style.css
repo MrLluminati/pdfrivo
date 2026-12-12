@@ -132,10 +132,6 @@ button.pdf-page-thumbnail:focus-visible,.pdf-preview-all:focus-visible{outline:3
 .pdf-preview-note{margin-bottom:12px}
 @media(max-width:620px){.pdf-inline-preview{padding:12px}.pdf-preview-strip{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.pdf-page-frame{height:150px;min-height:150px}}
 @media(prefers-reduced-motion:reduce){.pdf-page-frame canvas{transition:none}}
-.mobile-legal-link {
-  display: none;
-}
-
 .legal-tool-page {
   min-height: 60vh;
   padding-top: 36px;
@@ -170,22 +166,7 @@ button.pdf-page-thumbnail:focus-visible,.pdf-preview-all:focus-visible{outline:3
   margin: 18px 0;
 }
 
-.firm-access-heading {
-  margin: 28px 0 0;
-}
-
 @media (max-width: 800px) {
-  .mobile-legal-link {
-    display: inline-flex;
-    margin-left: auto;
-    color: #2457b4;
-    font-size: 14px;
-    font-weight: 650;
-    white-space: nowrap;
-  }
-  .header-inner > .privacy-pill {
-    display: none;
-  }
   .legal-access-grid {
     grid-template-columns: 1fr;
   }

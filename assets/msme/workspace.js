@@ -5,12 +5,17 @@ import { MSMEReports } from './report.js';
 import { MSMEXlsx } from './xlsx.js';
 import './theme.css';
 
-openWorkspace().then(start);
+openWorkspace().then(account => { if (account) start(account); });
 
 async function openWorkspace() {
   try {
     return await legalRequest('status');
-  } catch {
+  } catch (error) {
+    if (error.status === 401) {
+      location.replace('/legal-tools/msme/');
+    } else {
+      document.querySelector('#workspace-loading').textContent = error.message;
+    }
     return null;
   }
 }
@@ -19,7 +24,7 @@ function start(account) {
   const $ = selector => document.querySelector(selector);
   const root = $("#view");
   const dialog = $("#editor");
-  const storeKey = account ? 'pdfrivo.msme.v1.' + account.accountId : 'pdfrivo.msme.guest.v1';
+  const storeKey = 'pdfrivo.msme.v1.' + account.accountId;
   const pendingKey = storeKey + '.pending';
   const tabs = {overview:"Overview", invoices:"Invoices", receipts:"Receipts", rates:"Bank rates", reports:"Reports"};
   const entity = {invoices:"invoice", receipts:"receipt", rates:"bank rate"};
@@ -97,7 +102,7 @@ function start(account) {
     $("#entries-status").textContent = ready ? "Result unlocked · PDF and Excel reports available" : checkingCheckout
       ? "Checking payment…"
       : !entries ? "Enter invoices for free. Pay when you get the result."
-      : account && account.balance >= entries ? countFmt.format(entries) + " prepaid " + (entries === 1 ? "entry" : "entries") + " for this result · " + countFmt.format(account.balance) + " available"
+      : account.balance >= entries ? countFmt.format(entries) + " prepaid " + (entries === 1 ? "entry" : "entries") + " for this result · " + countFmt.format(account.balance) + " available"
       : price + " for " + countFmt.format(entries) + (entries === 1 ? " invoice" : " invoices") + " · Pay when you get the result";
     $("#run-calculation").disabled = confirming || checkingCheckout || !entries || !!ready;
     $("#matter-select").replaceChildren(...state.matters.map(item=>new Option(item.name,item.id,false,item.id===m.id)));
@@ -324,7 +329,7 @@ function start(account) {
         toast("The draft changed. Select Get result again to price the current draft.", true);
         return;
       }
-      if (!payment && account && (account.balance >= entries || pendingCredit(signature))) {
+      if (!payment && (account.balance >= entries || pendingCredit(signature))) {
         showDialog("Use prepaid entries", "<p>Unlock the result and reports using <strong>" + units + "</strong> from your firm’s balance.</p>", async () => {
           try {
             const requestId = runReference(signature);
@@ -833,8 +838,6 @@ function start(account) {
   window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
   $("#workspace-loading").hidden = true;
   $(".app").hidden = false;
-  $("#firm-sign-in").hidden = Boolean(account);
-  $('[data-action="sign-out"]').hidden = !account;
   persist();
   update();
   if (new URLSearchParams(location.search).has('payment_return')) {

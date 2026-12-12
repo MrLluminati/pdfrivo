@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "include": ["/api/legal/*", "/legal-tools/msme/workspace", "/legal-tools/msme/workspace/*"],
+  "include": ["/api/legal", "/api/legal/*", "/legal-tools", "/legal-tools/*"],
   "exclude": []
 }

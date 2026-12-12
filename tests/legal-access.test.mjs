@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 import { onRequest } from '../functions/api/legal/[action].js';
-import { onRequest as workspace } from '../functions/legal-tools/msme/workspace/[[path]].js';
+import { onRequest as workspace } from '../functions/legal-tools/[[path]].js';
 import { keyHash } from '../server/legal-access.js';
 
 function ledger() {
@@ -34,7 +34,7 @@ function ledger() {
   };
 }
 
-test('workspace is free to open and prepaid credits require sign-in and cannot overspend or debit a retry', async () => {
+test('the public build closes legal endpoints and the private preview requires an invitation', async () => {
   const origin = 'https://pdfrivo.invalid';
   const LEGAL_DB = ledger();
   const id = crypto.randomUUID();
@@ -44,8 +44,9 @@ test('workspace is free to open and prepaid credits require sign-in and cannot o
     .run('sample-grant', id, 5, 2500);
 
   let cookie = '';
+  const previewEnv = { LEGAL_DB, PDFRIVO_PRIVATE_LEGAL_PREVIEW: '1' };
   const call = (action, data, requestOrigin = origin) => onRequest({
-    env: { LEGAL_DB },
+    env: previewEnv,
     params: { action },
     request: new Request(origin + '/api/legal/' + action, {
       method: data ? 'POST' : 'GET',
@@ -53,12 +54,16 @@ test('workspace is free to open and prepaid credits require sign-in and cannot o
       body: data ? JSON.stringify(data) : undefined,
     }),
   });
-  const getWorkspace = () => workspace({
-    env: { LEGAL_DB },
-    request: new Request(origin + '/legal-tools/msme/workspace/', { headers: { Cookie: cookie } }),
+  const getWorkspace = (env = previewEnv, path = '/legal-tools/msme/workspace/') => workspace({
+    env,
+    request: new Request(origin + path, { headers: { Cookie: cookie } }),
     next: () => Promise.resolve(new Response('Workspace')),
   });
-  assert.equal((await getWorkspace()).status, 200);
+  assert.equal((await getWorkspace({ LEGAL_DB })).status, 404);
+  assert.equal((await onRequest({ request: new Request(origin + '/api/legal/status'), env: { LEGAL_DB }, params: { action: 'status' } })).status, 404);
+  assert.equal((await getWorkspace()).status, 302);
+  assert.equal((await getWorkspace(previewEnv, '/legal-tools/msme/')).status, 200);
+  assert.equal((await getWorkspace(previewEnv, '/legal-tools/msme/workspace/workspace-test.js')).status, 302);
   assert.equal((await call('status')).status, 401);
   assert.equal((await call('calculate', { entries: 1 })).status, 401);
   assert.equal((await call('sign-in', { accessKey: key }, 'https://other.invalid')).status, 403);
@@ -84,21 +89,24 @@ test('workspace is free to open and prepaid credits require sign-in and cannot o
   assert.equal(LEGAL_DB.sqlite.prepare('SELECT count(*) AS count FROM legal_usage').get().count, 1);
 
   LEGAL_DB.sqlite.prepare('UPDATE legal_accounts SET revoked = 1 WHERE id = ?').run(id);
-  assert.equal((await getWorkspace()).status, 200);
+  assert.equal((await getWorkspace()).status, 302);
   assert.equal((await call('calculate', accepted)).status, 401);
   LEGAL_DB.sqlite.close();
 });
 
-test('guest checkout is priced on the server and unlocks only after verifying settlement', async t => {
+test('private checkout is priced on the server and unlocks only after verifying settlement', async t => {
   const origin = 'https://pdfrivo.invalid';
   const LEGAL_DB = ledger();
-  const env = { LEGAL_DB, RAZORPAY_KEY_ID: 'test_key', RAZORPAY_KEY_SECRET: 'test_secret' };
+  const env = { LEGAL_DB, PDFRIVO_PRIVATE_LEGAL_PREVIEW: '1', RAZORPAY_KEY_ID: 'test_key', RAZORPAY_KEY_SECRET: 'test_secret' };
+  const invite = 'b'.repeat(43);
+  LEGAL_DB.sqlite.prepare('INSERT INTO legal_accounts VALUES (?, ?, unixepoch() + 86400, 0)').run(crypto.randomUUID(), await keyHash(invite));
+  let cookie = '';
   const body = { requestId: crypto.randomUUID(), claimToken: 'a'.repeat(64), entries: 3, amount: 1 };
   const call = (action, data) => onRequest({
     env, params: { action },
     request: new Request(origin + '/api/legal/' + action, {
       method: 'POST',
-      headers: { Origin: origin, 'Content-Type': 'application/json' },
+      headers: { Cookie: cookie, Origin: origin, 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     }),
   });
@@ -120,6 +128,8 @@ test('guest checkout is priced on the server and unlocks only after verifying se
     }
     return Response.json(url.includes('?reference_id=') ? { payment_links: link ? [link] : [] } : link);
   });
+  assert.equal((await call('checkout-start', body)).status, 401);
+  cookie = (await call('sign-in', { accessKey: invite })).headers.get('Set-Cookie').split(';')[0];
   assert.equal((await (await call('checkout-check', body)).json()).state, 'unstarted');
   assert.equal((await (await call('checkout-start', body)).json()).state, 'pending');
   assert.equal((await (await call('checkout-start', body)).json()).state, 'pending');

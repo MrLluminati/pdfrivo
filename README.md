@@ -10,7 +10,7 @@ PDF: merge, split by page groups, rotate, delete pages, add page numbers, waterm
 
 Images: resize, compress as JPG/WebP, convert JPG/PNG/WebP, and crop by pixel coordinates.
 
-Premium Legal Tools: the browser-based MSME Interest Calculator with free draft entry, pay-per-result checkout, prepaid firm entries, and local PDF and Excel reports. See the [Legal Tools setup and operating guide](docs/LEGAL-TOOLS.md).
+The MSME Interest Calculator is available for [private development and testing](docs/LEGAL-TOOLS.md).
 
 ## Local development
 
