@@ -170,6 +170,10 @@ button.pdf-page-thumbnail:focus-visible,.pdf-preview-all:focus-visible{outline:3
   margin: 18px 0;
 }
 
+.firm-access-heading {
+  margin: 28px 0 0;
+}
+
 @media (max-width: 800px) {
   .mobile-legal-link {
     display: inline-flex;

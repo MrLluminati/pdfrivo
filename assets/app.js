@@ -1,4 +1,5 @@
 import { LEGAL_TOOLS, TOOLS, TOOL_MAP } from './catalog.js';
+import { pricePerInvoicePaise } from './legal-pricing.js';
 import { processPdf } from './pdf.js';
 import { processImage, getImageSize } from './images.js';
 import './style.css';
@@ -264,14 +265,15 @@ function msmeAccess() {
   frame('<section class="container legal-tool-page"><div class="breadcrumb"><a href="/">Home</a> / <a href="/legal-tools/">Legal Tools</a> / MSME Interest Calculator</div>'+
     '<div class="tool-heading"><span class="tool-symbol large" aria-hidden="true">§</span><div><h1>MSME Interest Calculator</h1>'+
     '<p>Calculate delayed-payment interest under the MSMED Act and export invoice-wise Excel and PDF reports.</p></div></div>'+
-    '<div class="legal-access-grid"><section class="workspace legal-access"><h2>Premium access</h2>'+
-    '<p id="access-status" role="status">Checking access…</p>'+
+    '<div class="legal-access-grid"><section class="workspace legal-access"><h2>Start a calculation</h2>'+
+    '<p>Enter invoices, receipts and rates for free. Payment is requested when you get the result.</p>'+
+    '<a class="button primary" id="open-msme" href="/legal-tools/msme/workspace/">Open calculator</a>'+
+    '<h3 class="firm-access-heading">Firm access</h3><p id="access-status" role="status">Checking for prepaid access…</p>'+
     '<form id="legal-sign-in" class="legal-sign-in" hidden><div class="field"><label for="access-key">Access key</label>'+
     '<input id="access-key" type="password" name="accessKey" required maxlength="43" autocomplete="off" autocapitalize="none" spellcheck="false"></div>'+
-    '<button class="button primary" type="submit">Sign in</button></form>'+
-    '<a class="button primary" id="open-msme" href="/legal-tools/msme/workspace/" hidden>Open calculator</a></section>'+
-    '<aside class="side-card legal-access"><h2>Entries and privacy</h2><p>Standard rate <strong>₹5 per invoice</strong>. Each invoice included through the calculation date uses one entry when you confirm a run.</p>'+
-    '<p>Activation and top-ups are arranged with PDFRivo. If your firm has paid, use the access key you were issued.</p>'+
+    '<button class="button secondary" type="submit">Sign in</button></form></section>'+
+    '<aside class="side-card legal-access"><h2>Pricing and privacy</h2><p>Standard rate <strong>₹'+(pricePerInvoicePaise/100)+' per invoice</strong> for invoices included through the calculation date.</p>'+
+    '<p>Firms with prepaid entries can apply their balance when requesting a result.</p>'+
     '<p>Your invoices, receipts, bank-rate inputs, calculations and reports stay in this browser.</p></aside></div></section>');
   import('./legal-access.js').then(({ initSignIn }) => initSignIn()).catch(() => {
     document.querySelector('#access-status').textContent = 'Premium access is currently unavailable. Please try again.';
@@ -283,8 +285,8 @@ function privacy() {
     '<p>PDFRivo is an early-stage browser-based toolkit. This page describes the current application, not any future advertising or server-processing service.</p>'+
     '<h2>Files you select</h2><p>For the tools currently provided, selected files are processed locally by JavaScript in your browser. PDFRivo does not intentionally upload the content of those files to a processing server.</p>'+
     '<h2>Website requests</h2><p>Your browser still requests website files from our hosting provider. Standard hosting records may include IP addresses and other connection information.</p>'+
-    '<h2>Premium Legal Tools</h2><p>PDFRivo uses a sign-in cookie to verify premium access. The access service records credit grants, invoice counts for confirmed calculations, reference IDs and dates. Invoice details, receipts, rates, calculations and reports stay in your browser. The calculator saves drafts on this device so you can return to them.</p>'+
-    '<h2>Analytics and advertising</h2><p>PDFRivo does not embed advertising, analytics trackers or payment widgets.</p>'+
+    '<h2>Premium Legal Tools</h2><p>PDFRivo uses a sign-in cookie for firm access. The billing service records credit grants, invoice counts, payment amounts, references and dates. Online payment opens a Razorpay page, where the payer enters their payment details. Invoice details, receipts, rates, calculations and reports stay in your browser. The calculator saves drafts on this device so you can return to them.</p>'+
+    '<h2>Analytics and advertising</h2><p>PDFRivo does not embed advertising or analytics trackers.</p>'+
     '<h2>Limitations</h2><p>Browser and device security are outside our control. For sensitive documents, use a trusted device, keep software updated and verify generated files.</p>'+
     '<h2>Project feedback</h2><p>Visit our <a href="https://github.com/MrLluminati/pdfrivo" rel="noopener noreferrer">GitHub repository</a> for development and feedback.</p></section>');
 }

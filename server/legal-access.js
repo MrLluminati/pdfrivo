@@ -1,8 +1,6 @@
 const cookieName = '__Host-pdfrivo_legal';
 const tokenPattern = /^[A-Za-z0-9_-]{43}$/;
 const requestPattern = /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/;
-export const workspacePath = '/legal-tools/msme/workspace/';
-export const msmePath = '/legal-tools/msme/';
 
 const cacheHeaders = { 'Cache-Control': 'private, no-store' };
 

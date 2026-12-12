@@ -10,7 +10,7 @@ PDF: merge, split by page groups, rotate, delete pages, add page numbers, waterm
 
 Images: resize, compress as JPG/WebP, convert JPG/PNG/WebP, and crop by pixel coordinates.
 
-Premium Legal Tools: the browser-based MSME Interest Calculator with prepaid invoice entries and local PDF and Excel reports. See the [Legal Tools setup and operating guide](docs/LEGAL-TOOLS.md).
+Premium Legal Tools: the browser-based MSME Interest Calculator with free draft entry, pay-per-result checkout, prepaid firm entries, and local PDF and Excel reports. See the [Legal Tools setup and operating guide](docs/LEGAL-TOOLS.md).
 
 ## Local development
 
@@ -39,7 +39,7 @@ Implemented PDF processing uses `pdf-lib` and `jszip` bundled into the site; ima
 
 Important PDF forms, annotations, metadata, or existing digital signatures may not survive transformations unchanged. Confirm outputs before submitting them. Browser memory, damaged files, encrypted PDFs, and unsupported inputs can cause errors.
 
-**Not yet available:** effective PDF compression, OCR, secure redaction, faithful Word/Office conversion, cryptographic signing, and server-side document processing. Advertising, online checkout and tracking are not enabled.
+**Not yet available:** effective PDF compression, OCR, secure redaction, faithful Word/Office conversion, cryptographic signing, and server-side document processing. Advertising and tracking are not enabled.
 
 ## Roadmap
 

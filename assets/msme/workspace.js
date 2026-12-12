@@ -1,20 +1,16 @@
 import { legalRequest } from '../legal-access.js';
+import { pricePerInvoicePaise } from '../legal-pricing.js';
 import { MSME } from './model.js';
 import { MSMEReports } from './report.js';
 import { MSMEXlsx } from './xlsx.js';
 import './theme.css';
 
-openWorkspace().then(account => { if (account) start(account); });
+openWorkspace().then(start);
 
 async function openWorkspace() {
   try {
     return await legalRequest('status');
-  } catch (error) {
-    if (error.status === 401) {
-      location.replace('/legal-tools/msme/');
-    } else {
-      document.querySelector('#workspace-loading').textContent = error.message;
-    }
+  } catch {
     return null;
   }
 }
@@ -23,7 +19,7 @@ function start(account) {
   const $ = selector => document.querySelector(selector);
   const root = $("#view");
   const dialog = $("#editor");
-  const storeKey = 'pdfrivo.msme.v1.' + account.accountId;
+  const storeKey = account ? 'pdfrivo.msme.v1.' + account.accountId : 'pdfrivo.msme.guest.v1';
   const pendingKey = storeKey + '.pending';
   const tabs = {overview:"Overview", invoices:"Invoices", receipts:"Receipts", rates:"Bank rates", reports:"Reports"};
   const entity = {invoices:"invoice", receipts:"receipt", rates:"bank rate"};
@@ -55,6 +51,7 @@ function start(account) {
   const sorted = rows => [...rows].sort((a,b)=>a.date.localeCompare(b.date));
   let state=loadState(), page=1, search="", filter="all", submitDialog=null, toastTimer, result, activeTab;
   let pendingRun = null, confirming = false;
+  let checkingCheckout = false;
   const confirmed = new Map();
   const pageSize=12;
 
@@ -78,6 +75,7 @@ function start(account) {
     let saved=false;
     try { localStorage.setItem(storeKey,JSON.stringify(state)); saved=true; } catch { /* Allow backup instead. */ }
     $("#storage-text").textContent=saved?"Saved in this browser":"Download a backup to save";
+    return saved;
   }
   function toast(message,error=false){
     const el=$("#toast");
@@ -94,10 +92,14 @@ function start(account) {
     const saved = confirmed.get(m.id);
     const entries = m.invoices.filter(row => row.date <= m.asOf).length;
     const ready = saved && saved.snapshot === calculationSnapshot(m);
-    result = ready ? saved.result : { error: entries ? "Run the calculation to see interest and reports." : "Add an invoice dated on or before the calculation date." };
-    $("#entries-status").textContent = countFmt.format(account.balance) + " available · " +
-      (ready ? "Calculation complete" : countFmt.format(entries) + (entries === 1 ? " entry" : " entries") + " for this run");
-    $("#run-calculation").disabled = confirming || !entries || !!ready;
+    result = ready ? saved.result : { error: entries ? "Request the result to see interest and reports." : "Add an invoice dated on or before the calculation date." };
+    const price = money(entries * pricePerInvoicePaise / 100);
+    $("#entries-status").textContent = ready ? "Result unlocked · PDF and Excel reports available" : checkingCheckout
+      ? "Checking payment…"
+      : !entries ? "Enter invoices for free. Pay when you get the result."
+      : account && account.balance >= entries ? countFmt.format(entries) + " prepaid " + (entries === 1 ? "entry" : "entries") + " for this result · " + countFmt.format(account.balance) + " available"
+      : price + " for " + countFmt.format(entries) + (entries === 1 ? " invoice" : " invoices") + " · Pay when you get the result";
+    $("#run-calculation").disabled = confirming || checkingCheckout || !entries || !!ready;
     $("#matter-select").replaceChildren(...state.matters.map(item=>new Option(item.name,item.id,false,item.id===m.id)));
     $("#view-label").textContent=tabs[tab];
     document.querySelectorAll(".nav-item").forEach(link=>{
@@ -247,42 +249,122 @@ function start(account) {
     return JSON.stringify(matter, (key, value) => key === "id" ? undefined : value) + matter.id;
   }
 
-  async function runReference(snapshot) {
+  async function digest(snapshot) {
     const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(snapshot));
-    const signature = Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+    return hex(new Uint8Array(hash));
+  }
+
+  function hex(bytes) {
+    return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  }
+
+  function pendingCredit(signature) {
     let pending = pendingRun;
     if (!pending) {
       try { pending = JSON.parse(sessionStorage.getItem(pendingKey) || 'null'); } catch { /* Keep it in memory. */ }
     }
-    if (pending?.signature === signature) return pending.requestId;
+    return pending?.signature === signature ? pending.requestId : null;
+  }
+
+  function runReference(signature) {
+    const reference = pendingCredit(signature);
+    if (reference) return reference;
     pendingRun = { signature, requestId: crypto.randomUUID() };
     try { sessionStorage.setItem(pendingKey, JSON.stringify(pendingRun)); } catch { /* Keep it in memory. */ }
     return pendingRun.requestId;
   }
 
-  function calculateDialog() {
+  async function calculateDialog({ returning = false } = {}) {
+    if (checkingCheckout || confirming) return;
     const matter = current();
     const calculated = MSME.calculate(matter);
-    if (calculated.error) return toast(calculated.error, true);
+    if (calculated.error) {
+      if (!returning) toast(calculated.error, true);
+      return;
+    }
     const entries = calculated.rows.filter(row => !row.excluded).length;
+    if (!entries) return;
     const units = countFmt.format(entries) + (entries === 1 ? " entry" : " entries");
     const snapshot = calculationSnapshot(matter);
-    showDialog("Confirm calculation", "<p>This run uses <strong>" + units + "</strong>. Invoices after the calculation date are excluded. Exporting the result does not use more entries.</p>", async () => {
-      try {
-        const requestId = await runReference(snapshot);
-        const response = await legalRequest('calculate', { accountId: account.accountId, requestId, entries });
-        if (response.entries !== entries || !Number.isInteger(response.balance)) throw new Error("The run could not be confirmed. Retry to check its status.");
-        account.balance = response.balance;
-        confirmed.set(matter.id, { snapshot, result: calculated });
-        pendingRun = null;
-        try { sessionStorage.removeItem(pendingKey); } catch { /* A retry remains idempotent. */ }
-        return "Calculation complete. " + units + " used.";
-      } catch (error) {
-        if (Number.isInteger(error.balance)) account.balance = error.balance;
-        if (error.status === 401) location.replace('/legal-tools/msme/');
-        throw error;
+    checkingCheckout = true;
+    update();
+    const unlock = message => {
+      confirmed.set(matter.id, { snapshot, result: calculated });
+      return message;
+    };
+    try {
+      const signature = await digest(snapshot);
+      const checkoutKey = storeKey + '.checkout.' + signature;
+      let payment;
+      try { payment = JSON.parse(localStorage.getItem(checkoutKey) || 'null'); } catch { /* Free drafting still works. */ }
+      if (payment) {
+        const status = await legalRequest('checkout-check', payment);
+        if (status.state === 'paid' && status.entries === entries) {
+          toast(unlock("Payment verified. Your result is ready."));
+          return;
+        }
+        if (status.state === 'closed') {
+          localStorage.removeItem(checkoutKey);
+          payment = null;
+          if (returning) {
+            toast("The payment request closed. Select Get result to request a new one.", true);
+            return;
+          }
+        }
+      } else if (returning) {
+        toast("Open the original draft in this browser to check its payment.", true);
+        return;
       }
-    }, { submitLabel: "Use " + units + " and calculate" });
+
+      if (returning) {
+        toast("Payment is still pending. Select Get result to check again.", true);
+        return;
+      }
+      if (current() !== matter || calculationSnapshot(matter) !== snapshot) {
+        toast("The draft changed. Select Get result again to price the current draft.", true);
+        return;
+      }
+      if (!payment && account && (account.balance >= entries || pendingCredit(signature))) {
+        showDialog("Use prepaid entries", "<p>Unlock the result and reports using <strong>" + units + "</strong> from your firm’s balance.</p>", async () => {
+          try {
+            const requestId = runReference(signature);
+            const response = await legalRequest('calculate', { accountId: account.accountId, requestId, entries });
+            if (response.entries !== entries || !Number.isInteger(response.balance)) throw new Error("The result could not be confirmed. Retry to check its status.");
+            account.balance = response.balance;
+            pendingRun = null;
+            try { sessionStorage.removeItem(pendingKey); } catch { /* A retry remains idempotent. */ }
+            return unlock("Result unlocked. " + units + " used.");
+          } catch (error) {
+            if (Number.isInteger(error.balance)) account.balance = error.balance;
+            if (error.status === 402) {
+              pendingRun = null;
+              try { sessionStorage.removeItem(pendingKey); } catch { /* A closed request stays retryable. */ }
+            }
+            throw error;
+          }
+        }, { submitLabel: "Use " + units + " and get result" });
+        return;
+      }
+      const amount = money(entries * pricePerInvoicePaise / 100);
+      showDialog(payment ? "Payment pending" : "Pay to get result",
+        "<p><strong>" + amount + "</strong> for " + countFmt.format(entries) + (entries === 1 ? " invoice" : " invoices") +
+        ". Your result and reports will be available once payment is verified.</p>", async () => {
+          if (current() !== matter || calculationSnapshot(matter) !== snapshot) throw new Error("The draft changed. Close this request and select Get result again.");
+          if (!persist()) throw new Error("Enable browser storage before opening checkout so you can recover the result after paying.");
+          payment ??= { requestId: crypto.randomUUID(), claimToken: hex(crypto.getRandomValues(new Uint8Array(32))), entries };
+          localStorage.setItem(checkoutKey, JSON.stringify(payment));
+          const response = await legalRequest('checkout-start', payment);
+          if (response.state === 'paid' && response.entries === entries) return unlock("Payment verified. Your result is ready.");
+          if (response.state !== 'pending' || !response.url) throw new Error("The payment link is unavailable. Close this request and try Get result again.");
+          location.assign(response.url);
+          return "Opening secure payment…";
+        }, { submitLabel: payment ? "Continue to payment" : "Pay " + amount });
+    } catch (error) {
+      toast(error.message, true);
+    } finally {
+      checkingCheckout = false;
+      update();
+    }
   }
   function renderReports(){
     const available=!result.error;
@@ -751,6 +833,12 @@ function start(account) {
   window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
   $("#workspace-loading").hidden = true;
   $(".app").hidden = false;
+  $("#firm-sign-in").hidden = Boolean(account);
+  $('[data-action="sign-out"]').hidden = !account;
   persist();
   update();
+  if (new URLSearchParams(location.search).has('payment_return')) {
+    history.replaceState(null, '', location.pathname + location.hash);
+    calculateDialog({ returning: true });
+  }
 }

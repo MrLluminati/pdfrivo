@@ -1,7 +1,8 @@
 import { accountForKey, accountStatus, json, sessionCookie, signedIn, spendEntries, timestamp } from '../../../server/legal-access.js';
+import { checkout } from '../../../server/legal-checkout.js';
 
 const maxBodySize = 1024;
-const methods = { status: 'GET', 'sign-in': 'POST', 'sign-out': 'POST', calculate: 'POST' };
+const methods = { status: 'GET', 'sign-in': 'POST', 'sign-out': 'POST', calculate: 'POST', 'checkout-start': 'POST', 'checkout-check': 'POST' };
 
 export async function onRequest({ request, env, params }) {
   const { action } = params;
@@ -40,6 +41,9 @@ export async function onRequest({ request, env, params }) {
       }
     }
     const db = env.LEGAL_DB;
+    if (action === 'checkout-start' || action === 'checkout-check') {
+      return await checkout(request, env, body, action === 'checkout-start');
+    }
     if (action === 'sign-in') {
       const account = await accountForKey(db, body?.accessKey);
       if (!account) return json({ error: 'This access key is invalid or has expired.' }, 401);

@@ -25,10 +25,9 @@ export async function initSignIn() {
   try {
     const account = await legalRequest('status');
     status.textContent = account.balance + ' entries available.';
-    open.hidden = false;
   } catch (error) {
-    status.textContent = error.status === 401 ? 'Enter your access key to open the calculator.' : error.message;
-    form.hidden = error.status !== 401;
+    status.textContent = error.status === 401 ? 'Enter your access key to use your firm’s prepaid entries.' : 'Firm sign-in is currently unavailable.';
+    form.hidden = false;
   }
 
   form.addEventListener('submit', async event => {
