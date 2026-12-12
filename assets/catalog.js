@@ -1,6 +1,15 @@
 import { PDF_IMAGE_RESOLUTIONS } from './pdf-image-options.mjs';
 
 export const TOOLS = [
+  {
+    id:'compress-pdf', name:'Compress PDF', category:'PDF tools', icon:'minimize',
+    description:'Reduce PDF file size and compare the original and compressed sizes.', accept:'.pdf,application/pdf',
+    fields:[{
+      id:'compression', label:'Compression level', kind:'select', value:'balanced',
+      options:[['lossless','Lossless'],['balanced','Balanced'],['small','Smaller file']],
+      hint:'Lossless keeps the original image quality. Balanced and Smaller file can reduce image detail.',
+    }],
+  },
   {id:'organize-pdf',name:'PDF Organizer',category:'PDF tools',icon:'organize',featured:true,popular:true,description:'Reorder, rotate, remove and extract PDF pages using page thumbnails.',accept:'.pdf,application/pdf',multi:true,fields:[]},
   {id:'merge-pdf',name:'Merge PDF',category:'PDF tools',icon:'layers',popular:true,description:'Combine PDF files into one document in the order you choose.',accept:'.pdf,application/pdf',multi:true,fields:[]},
   {id:'split-pdf',name:'Split PDF',category:'PDF tools',icon:'scissors',popular:true,description:'Split a PDF into separate files using page ranges.',accept:'.pdf,application/pdf',fields:[{id:'ranges',label:'Page groups',kind:'text',value:'all',hint:'Use all for one PDF per page (up to 200), or enter groups such as 1-3, 4, 5-8.'}]},

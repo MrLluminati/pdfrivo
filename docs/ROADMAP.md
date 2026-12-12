@@ -14,7 +14,7 @@
 
 - [ ] Thumbnail previews, visual page rearrangement and multi-step workflows
 - [x] PDF to JPG/PNG with page, resolution, and JPG quality selections
-- [ ] True PDF size reduction with measured before/after size
+- [x] Browser-based PDF compression with measured before/after size
 - [ ] Improved form handling and more binary-file test fixtures
 - [ ] Useful, original instructions and examples on each tool page
 
@@ -34,6 +34,8 @@ Consider AdSense and voluntary donations after launch, content quality, privacy 
 ## Known limitations
 
 Split by groups creates one PDF per comma-delimited range. Multiple groups are returned as a ZIP. Basic watermark fonts handle printable ASCII only. Lossy image outputs may be larger than originals. Browser memory may constrain file sizes. PDF transformations can affect sophisticated document features. Always inspect outputs.
+
+PDF compression packages objects efficiently and compresses unfiltered streams. Balanced and Smaller file can also downsample eligible embedded images. The converter returns the original when recompression cannot save space or a digital signature is present.
 
 ## QA improvements (Phase 1 follow-up)
 
@@ -65,4 +67,4 @@ Split by groups creates one PDF per comma-delimited range. Multiple groups are r
 - [x] Page selection parsing and selected-rotation tests
 - [ ] Test with scanned documents, landscape pages and large PDFs
 - [ ] Browser/mobile QA and keyboard accessibility verification
-- [ ] Image tool previews, interactive crop, and PDF compression
+- [ ] Image tool previews and interactive crop

@@ -5,7 +5,7 @@ import { dirname, resolve } from 'node:path';
 
 const slugs = [
   'organize-pdf', 'merge-pdf', 'split-pdf', 'rotate-pdf', 'delete-pdf-pages',
-  'number-pdf', 'watermark-pdf', 'images-to-pdf', 'pdf-to-images',
+  'number-pdf', 'watermark-pdf', 'images-to-pdf', 'pdf-to-images', 'compress-pdf',
   'resize-image', 'compress-image', 'convert-image', 'crop-image'
 ];
 
