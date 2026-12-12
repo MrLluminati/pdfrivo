@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFRawStream, decodePDFRawStream, degrees } from 'pdf-lib';
 import JSZip from 'jszip';
 import { processPdf } from '../assets/pdf.js';
 
@@ -105,4 +105,56 @@ test('images to PDF embeds multiple PNGs as separate pages',async()=>{
 test('damaged PDF fails with a useful error',async()=>{
   const bad=namedFile(new TextEncoder().encode('not a pdf'),'damaged.pdf');
   await assert.rejects(processPdf('rotate-pdf',[bad],{angle:'90'}),/encrypted, damaged, or unsupported/);
+});
+
+// The appended content stream contains the text matrix in PDF page coordinates.
+function addedTextMatrix(page) {
+  const stream=page.doc.context.lookup(page.node.Contents().asArray().at(-1),PDFRawStream);
+  const commands=new TextDecoder().decode(decodePDFRawStream(stream).decode());
+  return commands.split('\n').find(line=>line.endsWith(' Tm')).split(' ').slice(0,6).map(Number);
+}
+
+test('numbering uses the visible bottom center of a rotated and cropped page',async()=>{
+  const doc=await PDFDocument.create();
+  const page=doc.addPage([600,800]);
+  page.setCropBox(70,90,400,580);
+  page.setRotation(degrees(90));
+  const result=await processPdf('number-pdf',[namedFile(await doc.save(),'rotated-cropped.pdf')],{start:'9',fontSize:'18'});
+  const [a,b,c,d,x,y]=addedTextMatrix((await readDoc(result)).getPage(0));
+  assert.ok(Math.abs(a)<1e-10 && b===1 && c===-1 && Math.abs(d)<1e-10);
+  assert.equal(x,452);
+  assert.ok(Math.abs(y-374.996)<1e-10);
+});
+
+test('watermark keeps its 35 degree visual angle on a rotated page',async()=>{
+  const doc=await PDFDocument.create();
+  doc.addPage([612,792]).setRotation(degrees(270));
+  const result=await processPdf('watermark-pdf',[namedFile(await doc.save(),'rotated.pdf')],{watermark:'CHECK',opacity:'25'});
+  const [cos,sin]=addedTextMatrix((await readDoc(result)).getPage(0));
+  assert.ok(Math.abs(cos-Math.cos(305*Math.PI/180))<1e-10);
+  assert.ok(Math.abs(sin-Math.sin(305*Math.PI/180))<1e-10);
+});
+
+test('images to PDF uses the displayed orientation of a phone JPEG',async t=>{
+  // A 12 x 5 JPEG recorded with EXIF orientation 6 and a 5 x 12 canvas output.
+  const jpg=Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/4QAiRXhpZgAATU0AKgAAAAgAAQESAAMAAAABAAYAAAAAAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAFAAwDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAABv/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AIAA2Vv/2Q==','base64');
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAUAAAAMCAIAAAAlAuB6AAAAFElEQVR4nGNc6ivJgASYkDlDgA8A0HYBI3HdF0cAAAAASUVORK5CYII=','base64');
+  const prior={document:globalThis.document,createImageBitmap:globalThis.createImageBitmap};
+  t.after(()=>{
+    for(const [key,value] of Object.entries(prior)){
+      if(value===undefined)delete globalThis[key];
+      else globalThis[key]=value;
+    }
+  });
+  globalThis.createImageBitmap=async(file,options)=>{
+    assert.equal(file.name,'phone.jpg');
+    assert.equal(options.imageOrientation,'from-image');
+    return {width:5,height:12,close(){}};
+  };
+  globalThis.document={createElement:()=>({
+    getContext:()=>({drawImage(){}}),
+    toBlob:callback=>callback(new Blob([png],{type:'image/png'}))
+  })};
+  const result=await processPdf('images-to-pdf',[namedFile(jpg,'phone.jpg','image/jpeg')],{paper:'Letter',margin:'10'});
+  assert.deepEqual((await readDoc(result)).getPage(0).getSize(),{width:612,height:792});
 });

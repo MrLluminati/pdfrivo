@@ -11,7 +11,7 @@ GlobalWorkerOptions.workerSrc = workerURL;
  * This runs separately from the main processing button and never downloads or
  * changes selected files. On large batches, previews are skipped for performance.
  */
-export function createPdfOutputPreviews(toolId, root) {
+export function createPdfOutputPreviews(toolId, root, onOptionsChange=()=>{}) {
   if (!root || !['number-pdf','watermark-pdf','images-to-pdf'].includes(toolId)) {
     return {setFiles(){},dispose(){}};
   }
@@ -20,6 +20,7 @@ export function createPdfOutputPreviews(toolId, root) {
   const summary=root.querySelector('#pdf-output-summary');
   const refreshButton=root.querySelector('#pdf-output-refresh');
   const fields=Array.from(document.querySelectorAll('.fields input,.fields select'));
+  let lastOptions=JSON.stringify(values());
   let files=[], generation=0, timer=null, running=false, disposed=false;
   let previewPdf=null, viewerPage=1, viewerZoom=1, viewerToken=0, viewerTask=null, viewerFocus=null;
   const isStale=token=>disposed||token!==generation;
@@ -48,6 +49,7 @@ export function createPdfOutputPreviews(toolId, root) {
   document.body.append(dialog);
   let largeCanvas=dialog.querySelector('#pdf-enlarge-canvas');
   const largeMessage=dialog.querySelector('#pdf-enlarge-message');
+  const scroll=dialog.querySelector('.pdf-enlarge-scroll');
   const positionLabel=dialog.querySelector('#pdf-enlarge-position');
   const zoomLabel=dialog.querySelector('#pdf-enlarge-zoom');
   const previous=dialog.querySelector('#pdf-enlarge-prev');
@@ -77,13 +79,17 @@ export function createPdfOutputPreviews(toolId, root) {
       page=await previewPdf.getPage(viewerPage);
       if(token!==viewerToken||!dialog.open)return;
       const natural=page.getViewport({scale:1});
-      const scale=Math.min(780/natural.width,1050/natural.height)*viewerZoom;
+      const padding=getComputedStyle(scroll);
+      const {width,height}=scroll.getBoundingClientRect();
+      const availableWidth=width-parseFloat(padding.paddingLeft)-parseFloat(padding.paddingRight);
+      const availableHeight=height-parseFloat(padding.paddingTop)-parseFloat(padding.paddingBottom);
+      const scale=Math.min(availableWidth/natural.width,availableHeight/natural.height)*viewerZoom;
       const density=Math.min(window.devicePixelRatio||1,1.5);
       const viewport=page.getViewport({scale:scale*density});
       largeCanvas.width=Math.max(1,Math.ceil(viewport.width));
       largeCanvas.height=Math.max(1,Math.ceil(viewport.height));
-      largeCanvas.style.width=Math.ceil(viewport.width/density)+'px';
-      largeCanvas.style.height=Math.ceil(viewport.height/density)+'px';
+      largeCanvas.style.width=Math.max(1,Math.floor(viewport.width/density))+'px';
+      largeCanvas.style.height=Math.max(1,Math.floor(viewport.height/density))+'px';
       const ctx=largeCanvas.getContext('2d',{alpha:false});
       if(!ctx)throw new Error('Canvas preview is unavailable.');
       task=page.render({canvasContext:ctx,viewport});
@@ -98,13 +104,18 @@ export function createPdfOutputPreviews(toolId, root) {
       if(token===viewerToken){try{page?.cleanup();}catch{/* best effort */}}
     }
   }
+  function showPage(pageNumber){
+    viewerPage=pageNumber;
+    scroll.scrollTop=0;
+    scroll.scrollLeft=0;
+    renderEnlargedPage();
+  }
   function openEnlarged(pageNumber,button){
     if(!previewPdf||disposed)return;
     viewerFocus=button;
-    viewerPage=pageNumber;
     viewerZoom=1;
     dialog.showModal();
-    renderEnlargedPage();
+    showPage(pageNumber);
   }
   function closeEnlarged(){
     if(dialog.open)dialog.close();
@@ -116,15 +127,15 @@ export function createPdfOutputPreviews(toolId, root) {
     viewerTask?.cancel();viewerTask=null;
     viewerFocus?.focus();viewerFocus=null;
   });
-  previous.addEventListener('click',()=>{if(viewerPage>1){viewerPage--;renderEnlargedPage();}});
-  next.addEventListener('click',()=>{if(previewPdf&&viewerPage<previewPdf.numPages){viewerPage++;renderEnlargedPage();}});
+  previous.addEventListener('click',()=>{if(viewerPage>1){showPage(viewerPage-1);}});
+  next.addEventListener('click',()=>{if(previewPdf&&viewerPage<previewPdf.numPages){showPage(viewerPage+1);}});
   dialog.querySelectorAll('[data-zoom]').forEach(button=>button.addEventListener('click',()=>{
     const index=zoomLevels.indexOf(viewerZoom)+Number(button.dataset.zoom);
     if(index>=0&&index<zoomLevels.length){viewerZoom=zoomLevels[index];renderEnlargedPage();}
   }));
   dialog.addEventListener('keydown',event=>{
-    if(event.key==='ArrowLeft'&&viewerPage>1){event.preventDefault();viewerPage--;renderEnlargedPage();}
-    if(event.key==='ArrowRight'&&previewPdf&&viewerPage<previewPdf.numPages){event.preventDefault();viewerPage++;renderEnlargedPage();}
+    if(event.key==='ArrowLeft'&&viewerPage>1){event.preventDefault();showPage(viewerPage-1);}
+    if(event.key==='ArrowRight'&&previewPdf&&viewerPage<previewPdf.numPages){event.preventDefault();showPage(viewerPage+1);}
   });
   function setStatus(text,error=false) {
     status.textContent=text;
@@ -137,6 +148,7 @@ export function createPdfOutputPreviews(toolId, root) {
   function addCard(pageNumber) {
     const card=document.createElement('button');
     card.type='button';
+    card.disabled=true;
     card.className='output-preview-card';
     card.setAttribute('aria-label','Enlarge output page '+pageNumber);
     card.addEventListener('click',()=>openEnlarged(pageNumber,card));
@@ -219,6 +231,7 @@ export function createPdfOutputPreviews(toolId, root) {
       // On option changes or page exit, the old PDF and its worker are destroyed.
       previewPdf=pdf;
       pdf=null;
+      grid.querySelectorAll('button').forEach(card=>{card.disabled=false;});
       setStatus('Preview updated. Click any page to inspect it at a larger size.');
     } catch(error) {
       if(isStale(token))return;
@@ -237,13 +250,23 @@ export function createPdfOutputPreviews(toolId, root) {
     files=Array.from(next||[]);
     schedule(100);
   }
+  function optionsChanged(){
+    const options=JSON.stringify(values());
+    // A committed change may fire on blur after input has already updated the preview.
+    if(options===lastOptions)return;
+    lastOptions=options;
+    onOptionsChange();
+    schedule();
+  }
   for(const el of fields){
-    el.addEventListener('input',()=>schedule());
-    el.addEventListener('change',()=>schedule());
+    el.addEventListener('input',optionsChanged);
+    el.addEventListener('change',optionsChanged);
   }
   refreshButton.addEventListener('click',()=>schedule(0));
+  window.addEventListener('resize',renderEnlargedPage);
   function dispose(){
     disposed=true;
+    window.removeEventListener('resize',renderEnlargedPage);
     generation++;
     closeEnlarged();
     if(previewPdf){Promise.resolve(previewPdf.destroy()).catch(()=>{});previewPdf=null;}

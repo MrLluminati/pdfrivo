@@ -122,12 +122,12 @@ function toolPage(tool) {
     '<h3>Is it free?</h3><p>Yes. This tool is available without registration, a watermark or a daily quota. Browser and device memory limitations may still apply.</p></article></div>');
   const input=document.querySelector('#files'),zone=document.querySelector('.dropzone'),list=document.querySelector('#file-list'),
         picked=document.querySelector('#picked'),result=document.querySelector('#result'),button=document.querySelector('#process');
-  let selected=[], currentURL=null, sequence=0, imageDimensions=null, pdfPreviews=null, pdfOutputPreviews=null;
+  let selected=[], currentURL=null, sequence=0, imageDimensions=null, pdfPreviews=null, pdfOutputPreviews=null, outputVersion=0;
   const alert=(message,error=false)=>{
     result.className='result '+(error?'error':'info');
     result.textContent=message;
   };
-  function clearResult(){if(currentURL){URL.revokeObjectURL(currentURL);currentURL=null;}result.className='result hidden';result.textContent='';}
+  function clearResult(){outputVersion++;if(currentURL){URL.revokeObjectURL(currentURL);currentURL=null;}result.className='result hidden';result.textContent='';}
   function refresh(){
     picked.classList.toggle('hidden',selected.length===0);
     list.textContent='';
@@ -186,7 +186,7 @@ function toolPage(tool) {
   }
   if(['number-pdf','watermark-pdf','images-to-pdf'].includes(tool.id)){
     import('./pdf-output-previews.js').then(({createPdfOutputPreviews})=>{
-      pdfOutputPreviews=createPdfOutputPreviews(tool.id,document.getElementById('pdf-output-preview'));
+      pdfOutputPreviews=createPdfOutputPreviews(tool.id,document.getElementById('pdf-output-preview'),clearResult);
       pdfOutputPreviews.setFiles(selected);
     }).catch(()=>{
       const el=document.getElementById('pdf-output-preview');
@@ -208,14 +208,16 @@ function toolPage(tool) {
   button.addEventListener('click',async()=>{
     if(!selected.length){alert('Please choose '+(tool.multi?'files':'a file')+' first.',true);return;}
     clearResult();button.disabled=true;button.textContent='Processing locally…';
+    const version=outputVersion, files=selected.slice();
     try{
       const values=Object.fromEntries((tool.fields||[]).map(field=>{
         const control=document.querySelector('#field-'+field.id);
         return [field.id,field.kind==='checkbox'?control.checked:control.value];
       }));
       const output=tool.category==='PDF tools'
-        ? await processPdf(tool.id,selected,values)
-        : await processImage(tool.id,selected[0],values);
+        ? await processPdf(tool.id,files,values)
+        : await processImage(tool.id,files[0],values);
+      if(version!==outputVersion)return;
       currentURL=URL.createObjectURL(output.blob);
       result.className='result success';
       const heading=document.createElement('strong');heading.textContent='Your file is ready';
@@ -223,7 +225,7 @@ function toolPage(tool) {
       const link=document.createElement('a');link.className='button primary download';link.href=currentURL;link.download=output.name;link.textContent='Download file ↓';
       result.append(heading,details);
       if(tool.category==='Image tools') {
-        const before=selected[0].size;
+        const before=files[0].size;
         if(before>0) {
           const percent=Math.abs((1-output.blob.size/before)*100);
           const note=document.createElement('p');
@@ -235,7 +237,7 @@ function toolPage(tool) {
         }
       }
       result.append(link);
-    } catch(error) {alert(error instanceof Error?error.message:'The operation failed. Please try a different file.',true);}
+    } catch(error) {if(version===outputVersion)alert(error instanceof Error?error.message:'The operation failed. Please try a different file.',true);}
     finally{button.disabled=false;button.textContent='Process '+tool.name+' →';}
   });
   window.addEventListener('pagehide',()=>{if(currentURL)URL.revokeObjectURL(currentURL);},{once:true});
