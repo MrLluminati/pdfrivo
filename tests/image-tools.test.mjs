@@ -56,6 +56,12 @@ test('crop uses selected source region',async()=>{
 test('crop rejects out-of-bounds rectangle',async()=>{
   await assert.rejects(processImage('crop-image',fakeImage(),{x:980,y:0,width:40,height:100}),/fit within/);
 });
+test('crop export borrows the same decoded bitmap used for the live preview',async()=>{
+  const bitmap={width:620,height:360,close(){assert.fail('The crop editor owns this bitmap.');}};
+  await processImage('crop-image',fakeImage(),{x:200,y:100,width:310,height:180},bitmap);
+  assert.equal(drawArguments[0],bitmap);
+  assert.deepEqual(drawArguments.slice(1),[200,100,310,180,0,0,310,180]);
+});
 test('image conversion outputs requested format',async()=>{
   const out=await processImage('convert-image',fakeImage(),{format:'image/webp',quality:90});
   assert.match(out.name,/\.webp$/);

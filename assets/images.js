@@ -1,4 +1,6 @@
 // All image operations use the browser Canvas API without uploading the file.
+import { cropOutputError, readCrop } from './crop-geometry.mjs';
+
 const supported=['image/jpeg','image/png','image/webp'];
 const extensions={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
 const number=(v,label,min,max)=>{
@@ -11,9 +13,9 @@ export async function getImageSize(file) {
   try{return {width:image.width,height:image.height};}
   finally{image.close();}
 }
-export async function processImage(id,file,values) {
+export async function processImage(id,file,values,sourceBitmap) {
   if(!file||!supported.includes(file.type)) throw new Error('Choose a JPG, PNG, or WebP image.');
-  const bmp=await createImageBitmap(file);
+  const bmp=sourceBitmap ?? await createImageBitmap(file);
   try {
     let x=0,y=0,sourceWidth=bmp.width,sourceHeight=bmp.height;
     let w=bmp.width,h=bmp.height;
@@ -23,10 +25,10 @@ export async function processImage(id,file,values) {
       w=number(values.width,'Width',1,12000);h=number(values.height,'Height',1,12000);
       if(values.keepRatio) h=Math.max(1,Math.round(bmp.height*w/bmp.width));
     } else if(id==='crop-image') {
-      x=number(values.x,'Left',0,12000);y=number(values.y,'Top',0,12000);
-      sourceWidth=number(values.width,'Crop width',1,12000);
-      sourceHeight=number(values.height,'Crop height',1,12000);
-      if(x+sourceWidth>bmp.width||y+sourceHeight>bmp.height)throw new Error('The crop must fit within the original image.');
+      const crop=readCrop(values,bmp);
+      const error=cropOutputError(crop);
+      if(error)throw new Error(error);
+      ({x,y,width:sourceWidth,height:sourceHeight}=crop);
       w=sourceWidth;h=sourceHeight;
     } else if(!['compress-image','convert-image'].includes(id)) {
       throw new Error('This image tool is not available.');
@@ -47,5 +49,5 @@ export async function processImage(id,file,values) {
     },mime,mime==='image/png'?undefined:quality));
     const clean=file.name.replace(/\.[^.]+$/,'').replace(/[^\w -]+/g,'').trim()||'image';
     return {blob,name:clean+'-'+id+'.'+extensions[mime]};
-  } finally {bmp.close();}
+  } finally {if(!sourceBitmap)bmp.close();}
 }

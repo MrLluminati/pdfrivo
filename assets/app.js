@@ -78,11 +78,28 @@ function renderField(field) {
     : '<input id="'+id+'" name="'+field.id+'" type="'+(field.kind==='number'?'number':'text')+'" value="'+escapeHTML(field.value)+'"'+(field.min!==undefined?' min="'+field.min+'"':'')+(field.max!==undefined?' max="'+field.max+'"':'')+(field.kind==='number'?' step="1"':'')+'>';
   return '<div class="field"><label for="'+id+'">'+escapeHTML(field.label)+'</label>'+control+(field.hint?'<small>'+escapeHTML(field.hint)+'</small>':'')+'</div>';
 }
+function cropWorkspace() {
+  const handles = [['nw','top left'],['ne','top right'],['sw','bottom left'],['se','bottom right']];
+  return '<section class="crop-workspace" id="crop-workspace" aria-labelledby="crop-heading" hidden>'+
+    '<div class="crop-heading"><h3 id="crop-heading">Crop area</h3><button type="button" class="text-button" id="reset-crop">Reset crop</button></div>'+
+    '<p id="crop-hint">Drag a corner to resize, inside the box to move, or outside to draw a new crop. Arrow keys adjust by 1 pixel. Hold Shift for 10.</p>'+
+    '<div class="crop-panels"><div class="crop-board"><div class="crop-stage">'+
+    '<canvas id="crop-source" role="img" aria-label="Source image"></canvas>'+
+    '<div class="crop-shade" aria-hidden="true"><div class="crop-shade-window"></div></div>'+
+    '<div id="crop-box" role="group" tabindex="0" aria-label="Crop box" aria-describedby="crop-hint">'+
+    handles.map(([key,label])=>'<button type="button" class="crop-handle" data-crop-corner="'+key+'" aria-label="Resize '+label+' corner"></button>').join('')+
+    '</div></div></div>'+
+    '<div class="crop-preview"><div class="crop-heading"><h4>Live preview</h4><span id="crop-dimensions">—</span></div>'+
+    '<div class="crop-preview-frame"><canvas id="crop-live-preview" role="img" aria-label="Preview of the cropped image"></canvas></div></div></div>'+
+    '<p id="crop-status" role="status" hidden></p></section>';
+}
 function toolPage(tool) {
   const isPdfImageExport = tool.id === 'pdf-to-images';
   const isPdfCompression = tool.id === 'compress-pdf';
+  const isImageCrop = tool.id === 'crop-image';
   const cancellable = isPdfImageExport || isPdfCompression;
-  const actionLabel = isPdfCompression ? 'Compress PDF' : isPdfImageExport ? 'Convert to images' : 'Process '+tool.name+' →';
+  const actionLabel = isPdfCompression ? 'Compress PDF' : isPdfImageExport ? 'Convert to images' :
+    isImageCrop ? 'Apply crop' : 'Process '+tool.name+' →';
   const hasPdfPreview = isPdfImageExport || ['merge-pdf','split-pdf','rotate-pdf','delete-pdf-pages'].includes(tool.id);
   frame('<div class="container tool-page"><div class="breadcrumb"><a href="/">Home</a> / <a href="/#'+(tool.category==='PDF tools'?'pdf-tools':'image-tools')+'">'+escapeHTML(tool.category)+'</a> / '+escapeHTML(tool.name)+'</div>'+
     '<div class="tool-heading"><span class="tool-symbol large '+(tool.category==='Image tools'?'purple':'')+'">'+icon(tool.icon)+'</span><div><h1>'+escapeHTML(tool.name)+'</h1><p>'+escapeHTML(tool.description)+'</p></div></div>'+
@@ -105,8 +122,10 @@ function toolPage(tool) {
         tool.id==='delete-pdf-pages'?'Click thumbnails to mark pages for deletion. The original PDF is not changed.':
         isPdfImageExport?'Click a thumbnail to start a selection, or enter page numbers below.':
         'Click thumbnails to choose pages to rotate. Use All pages to rotate the entire PDF.')+'</p></section>' : '')+
-    (tool.fields.length?'<h3 class="form-title">Options</h3><div class="fields">'+tool.fields.map(renderField).join('')+'</div>':'')+
-    '<div class="process-row"><button type="button" class="button primary" id="process">'+escapeHTML(actionLabel)+'</button>'+
+    (isImageCrop ? cropWorkspace()+'<section id="crop-options" hidden>' : '')+
+    (tool.fields.length?'<h3 class="form-title">'+(isImageCrop?'Exact crop in pixels':'Options')+'</h3><div class="fields">'+tool.fields.map(renderField).join('')+'</div>':'')+
+    (isImageCrop ? '</section>' : '')+
+    '<div class="process-row"><button type="button" class="button primary" id="process"'+(isImageCrop?' disabled':'')+'>'+escapeHTML(actionLabel)+'</button>'+
     (cancellable?'<button type="button" class="button secondary hidden" id="cancel-export">'+(isPdfCompression?'Cancel compression':'Cancel conversion')+'</button>':'')+
     '<span>Nothing is uploaded to PDFRivo.</span></div>'+
     (isPdfCompression?'<dl class="compression-sizes hidden" id="compression-sizes" aria-label="File size comparison" aria-live="polite">'+
@@ -114,7 +133,9 @@ function toolPage(tool) {
       '<div><dt>Compressed size</dt><dd id="compressed-size">—</dd></div>'+
       '<div><dt>Space saved</dt><dd id="compression-savings">—</dd></div></dl>':'')+
     '<div class="result hidden" id="result" role="status" aria-live="polite"></div></section>'+
-    '<aside class="right-panel"><div class="side-card"><h3>How it works</h3><ol><li>Choose '+(tool.multi?'your files':'a file')+' from your device.</li><li>Adjust the available options.</li><li>Process locally and download the result.</li></ol></div>'+
+    '<aside class="right-panel"><div class="side-card"><h3>How it works</h3><ol><li>Choose '+(tool.multi?'your files':'a file')+' from your device.</li>'+
+    (isImageCrop?'<li>Adjust the crop and check the live preview.</li><li>Apply the crop and download the image.</li>':
+      '<li>Adjust the available options.</li><li>Process locally and download the result.</li>')+'</ol></div>'+
     '<div class="side-card privacy-side"><h3>🔒 Your privacy matters</h3><p>For this tool, processing takes place in the browser. Your document contents are not sent to a processing server.</p></div></aside></div>'+
     '<article class="tool-info"><h2>About '+escapeHTML(tool.name)+'</h2><p>'+escapeHTML(tool.description)+' PDFRivo operates this tool entirely in your browser, so it can be used without creating an account.</p>'+
     '<h3>What should I know?</h3><p>'+(isPdfImageExport?
@@ -127,6 +148,7 @@ function toolPage(tool) {
   const cancelExport = document.querySelector('#cancel-export');
   const compressionSizes = document.querySelector('#compression-sizes');
   let selected=[], currentURL=null, sequence=0, imageDimensions=null, pdfPreviews=null, pdfJob=null;
+  let cropEditor, cropVersion=0, cropReady=false, cropping=false;
   const alert=(message,error=false)=>{
     result.className='result '+(error?'error':'info');
     result.textContent=message;
@@ -146,6 +168,12 @@ function toolPage(tool) {
     if(currentURL){URL.revokeObjectURL(currentURL);currentURL=null;}
     result.className='result hidden';result.textContent='';
     showCompressionSizes(selected[0]?.size);
+  }
+  function cropChanged(ready) {
+    cropVersion++;
+    cropReady=ready;
+    button.disabled=!ready || cropping;
+    clearResult();
   }
   function refresh(){
     picked.classList.toggle('hidden',selected.length===0);
@@ -168,6 +196,10 @@ function toolPage(tool) {
       remove.addEventListener('click',()=>{selected.splice(index,1);clearResult();refresh();});
       actions.append(remove);row.append(marker,info,actions);list.append(row);
     });
+    if(isImageCrop && !selected.length){
+      sequence++;
+      cropEditor?.clear();
+    }
     if(pdfPreviews)pdfPreviews.setFiles(selected);
   }
   async function addFiles(items){
@@ -176,20 +208,32 @@ function toolPage(tool) {
     if(!valid.length){alert('Choose a supported file type for this tool.',true);return;}
     selected=tool.multi?selected.concat(valid):[valid[0]];
     clearResult();refresh();
-    if(tool.id==='resize-image'||tool.id==='crop-image'){
+    if(isImageCrop){
+      const token=++sequence, file=selected[0];
+      cropEditor?.clear();
+      alert('Opening image locally…');
+      try {
+        const { createCropEditor } = await import('./crop-editor.js');
+        if(token!==sequence)return;
+        cropEditor ??= createCropEditor(document.querySelector('#crop-workspace'),document.querySelector('#crop-options'),cropChanged);
+        const bitmap=await createImageBitmap(file);
+        if(token!==sequence){bitmap.close();return;}
+        cropEditor.load(bitmap);
+      } catch {
+        if(token===sequence){
+          cropEditor?.clear();
+          alert('The image could not be opened for cropping.',true);
+        }
+      }
+    }
+    if(tool.id==='resize-image'){
       const token=++sequence, file=selected[0];
       try{
         const dims=await getImageSize(file);
         if(token!==sequence||selected[0]!==file)return;
         imageDimensions=dims;
-        if(tool.id==='resize-image'){
-          document.querySelector('#field-width').value=dims.width;
-          document.querySelector('#field-height').value=dims.height;
-        } else {
-          document.querySelector('#field-x').value=0;document.querySelector('#field-y').value=0;
-          document.querySelector('#field-width').value=dims.width;
-          document.querySelector('#field-height').value=dims.height;
-        }
+        document.querySelector('#field-width').value=dims.width;
+        document.querySelector('#field-height').value=dims.height;
       }catch{alert('The image could not be decoded.',true);}
     }
   }
@@ -231,8 +275,12 @@ function toolPage(tool) {
   }
   button.addEventListener('click',async()=>{
     if(!selected.length){alert('Please choose '+(tool.multi?'files':'a file')+' first.',true);return;}
+    if(isImageCrop && !cropReady)return;
     clearResult();button.disabled=true;button.textContent='Processing locally…';
     const source = selected[0];
+    const cropRun = isImageCrop ? cropVersion : null;
+    if(isImageCrop)cropping=true;
+    const isStaleCrop = () => isImageCrop && cropRun!==cropVersion;
     const exportRun = cancellable ? new AbortController() : null;
     if(exportRun){
       pdfJob = exportRun;
@@ -262,14 +310,15 @@ function toolPage(tool) {
       } else {
         output = tool.category==='PDF tools'
           ? await processPdf(tool.id,selected,values)
-          : await processImage(tool.id,source,values);
+          : await processImage(tool.id,source,values,cropEditor?.bitmap);
       }
-      if(exportRun?.signal.aborted) return;
+      if(exportRun?.signal.aborted || isStaleCrop()) return;
       currentURL=URL.createObjectURL(output.blob);
       result.className='result success';
       const heading=document.createElement('strong');heading.textContent='Your file is ready';
       const details=document.createElement('p');details.textContent=output.name+' · '+filesize(output.blob.size);
-      const link=document.createElement('a');link.className='button primary download';link.href=currentURL;link.download=output.name;link.textContent='Download file ↓';
+      const link=document.createElement('a');link.className='button primary download';link.href=currentURL;link.download=output.name;
+      link.textContent=isImageCrop?'Download cropped image ↓':'Download file ↓';
       result.append(heading,details);
       if(isPdfCompression){
         showCompressionSizes(source.size,output.blob.size);
@@ -277,7 +326,7 @@ function toolPage(tool) {
           output.compression==='unchanged'?'No reduction at this level':'Your compressed PDF is ready';
         link.textContent=output.compression==='reduced'?'Download compressed PDF ↓':'Download original PDF ↓';
       }
-      if(tool.category==='Image tools') {
+      if(tool.category==='Image tools' && !isImageCrop) {
         const before=selected[0].size;
         if(before>0) {
           const percent=Math.abs((1-output.blob.size/before)*100);
@@ -291,9 +340,10 @@ function toolPage(tool) {
       }
       result.append(link);
     } catch(error) {
-      if(!exportRun?.signal.aborted) alert(error instanceof Error?error.message:'The operation failed. Please try a different file.',true);
+      if(!exportRun?.signal.aborted && !isStaleCrop()) alert(error instanceof Error?error.message:'The operation failed. Please try a different file.',true);
     } finally {
-      button.disabled=false;button.textContent=actionLabel;
+      if(isImageCrop)cropping=false;
+      button.disabled=isImageCrop && !cropReady;button.textContent=actionLabel;
       if(exportRun){
         const restoreFocus = document.activeElement === cancelExport;
         pdfJob = null;
@@ -302,7 +352,12 @@ function toolPage(tool) {
       }
     }
   });
-  window.addEventListener('pagehide',()=>{pdfJob?.abort();if(currentURL)URL.revokeObjectURL(currentURL);},{once:true});
+  window.addEventListener('pagehide',event=>{
+    if(isImageCrop && event.persisted)return;
+    pdfJob?.abort();
+    if(isImageCrop){sequence++;cropEditor?.clear();}
+    if(currentURL)URL.revokeObjectURL(currentURL);
+  },{once:!isImageCrop});
 }
 
 function visualOrganizerPage() {
