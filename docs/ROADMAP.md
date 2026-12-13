@@ -67,4 +67,5 @@ PDF compression packages objects efficiently and compresses unfiltered streams. 
 - [x] Page selection parsing and selected-rotation tests
 - [ ] Test with scanned documents, landscape pages and large PDFs
 - [ ] Browser/mobile QA and keyboard accessibility verification
-- [ ] Image tool previews and interactive crop
+- [x] Interactive image cropping with a live preview and exact pixel controls
+- [ ] Previews for resize, convert, and compress image tools

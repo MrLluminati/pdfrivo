@@ -8,7 +8,7 @@ Free, privacy-first PDF and image utilities that process selected files in the b
 
 PDF: merge, split by page groups, rotate, delete pages, add page numbers, watermark, convert images to PDF, export PDF pages as JPG or PNG, and compress PDFs with a before-and-after size comparison.
 
-Images: resize, compress as JPG/WebP, convert JPG/PNG/WebP, and crop by pixel coordinates.
+Images: resize, compress as JPG/WebP, convert JPG/PNG/WebP, and crop interactively with a live preview or exact pixel coordinates.
 
 ## Local development
 
